@@ -1,0 +1,511 @@
+openapi: 3.1.0
+info:
+  title: Piloty Comment API
+  version: 0.2.0
+  description: >-
+    Spesifikasi REST API untuk Platform Moderasi Komentar Video YouTube Piloty
+    Comment. Menyediakan pengelolaan akun kreator (User) dan relasi sesi aktif
+    (Session) dengan kepatuhan format galat RFC 9457 Problem Details.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api/v1
+    description: Server Lokal Piloty Comment API
+security: []
+paths:
+  /users:
+    get:
+      summary: Mengambil koleksi akun pengguna
+      description: >-
+        Mengambil daftar akun publik dengan dukungan paginasi dan filter
+        pencarian pada model User. Menghitung meta total secara konsisten
+        melalui transaksi baca basis data.
+      operationId: getUsers
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Nomor halaman data
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Jumlah maksimal data per halaman (maksimal 50)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+        - name: search
+          in: query
+          required: false
+          description: Filter pencarian parsial berbasis teks pada kolom email
+          schema:
+            type: string
+        - name: email
+          in: query
+          required: false
+          description: Filter pencarian spesifik berbasis teks pada kolom email
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Koleksi data pengguna berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '400':
+          description: Parameter kueri rusak atau sintaks encoding malformed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Parameter kueri tidak memenuhi ketentuan validasi Zod
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal pada server basis data
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    post:
+      summary: Membuat akun pengguna baru
+      description: >-
+        Mendaftarkan entitas pengguna baru dengan kata sandi yang di-hash
+        menggunakan scrypt dan salt CSPRNG 16-byte. Menolak email duplikat.
+      operationId: createUser
+      requestBody:
+        required: true
+        description: Data akun pengguna baru yang akan didaftarkan
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Pengguna berhasil dibuat
+          headers:
+            Location:
+              description: URI absolut/relatif resource pengguna yang baru dibuat
+              schema:
+                type: string
+                example: /api/v1/users/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Sintaks payload JSON rusak atau tidak dapat diuraikan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Konflik duplikasi email (Prisma P2002)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Isi payload tidak memenuhi validasi skema Zod
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /users/{id}:
+    get:
+      summary: Mengambil detail akun pengguna tunggal
+      description: >-
+        Mengambil representasi publik data pengguna berdasarkan ID bilangan
+        bulat positif. Kolom rahasia seperti salt dan passwordHash selalu disanitasi.
+      operationId: getUserById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif pengguna
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      responses:
+        '200':
+          description: Detail data pengguna berhasil ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Parameter ID bukan bilangan bulat positif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Pengguna dengan ID tersebut tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    patch:
+      summary: Memperbarui sebagian atribut akun pengguna
+      description: >-
+        Melakukan pembaruan parsial pada kolom email atau kata sandi. Menolak
+        bodi kosong dan menangani konflik email duplikat.
+      operationId: updateUserById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif pengguna
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      requestBody:
+        required: true
+        description: Atribut yang akan diperbarui (minimal satu field harus disertakan)
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Data pengguna berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Parameter ID tidak valid atau sintaks JSON rusak
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Pengguna tidak ditemukan (Prisma P2025)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Konflik alamat email sudah digunakan oleh akun lain (Prisma P2002)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Bodi kosong atau nilai atribut tidak memenuhi validasi Zod
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    delete:
+      summary: Menghapus akun pengguna
+      description: >-
+        Menghapus akun pengguna. Mengikuti aturan onDelete: Restrict pada
+        skema database; jika pengguna masih memiliki relasi sesi aktif, operasi
+        ditolak dengan kode 409 Conflict.
+      operationId: deleteUserById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif pengguna
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      responses:
+        '204':
+          description: Pengguna berhasil dihapus tanpa konten bodi balasan
+        '400':
+          description: Parameter ID bukan bilangan bulat positif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Pengguna tidak ditemukan (Prisma P2025)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: 'Konflik relasi data sesi aktif (Prisma P2003 / onDelete: Restrict)'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /users/{id}/sessions:
+    get:
+      summary: Mengambil daftar sesi aktif milik pengguna
+      description: >-
+        Mengambil koleksi seluruh entitas Session yang berelasi langsung dengan
+        ID pengguna melalui foreign key userId.
+      operationId: getUserSessions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif pengguna induk
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      responses:
+        '200':
+          description: Daftar sesi pengguna berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionListResponse'
+        '400':
+          description: Parameter ID bukan bilangan bulat positif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Pengguna induk dengan ID tersebut tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+components:
+  schemas:
+    UserResponse:
+      type: object
+      required:
+        - id
+        - uuid
+        - email
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          example: 1
+          description: Identifier unik primer pengguna
+        uuid:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+          description: Pengenal publik aman berbentuk UUIDv4
+        email:
+          type: string
+          format: email
+          example: demo@piloty.test
+          description: Alamat email unik pengguna
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-11-27T08:00:00.000Z'
+          description: Waktu pendaftaran akun
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-11-27T08:00:00.000Z'
+          description: Waktu terakhir data akun diperbarui
+    UserListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserResponse'
+          description: Daftar baris data akun pengguna
+        pagination:
+          $ref: '#/components/schemas/PaginationMetadata'
+    PaginationMetadata:
+      type: object
+      required:
+        - page
+        - limit
+        - total
+        - totalPages
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+          description: Halaman saat ini
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          example: 10
+          description: Batas item per halaman
+        total:
+          type: integer
+          minimum: 0
+          example: 42
+          description: Total seluruh data yang cocok dengan kueri
+        totalPages:
+          type: integer
+          minimum: 1
+          example: 5
+          description: Total jumlah halaman yang tersedia
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+        - kataSandi
+      properties:
+        email:
+          type: string
+          format: email
+          example: kreator.baru@piloty.test
+          description: Alamat email baru yang valid
+        kataSandi:
+          type: string
+          minLength: 8
+          example: PasswordKuat123!
+          description: Kata sandi pengguna (minimal 8 karakter)
+    UpdateUserRequest:
+      type: object
+      description: Payload pembaruan parsial (minimal satu atribut disertakan)
+      properties:
+        email:
+          type: string
+          format: email
+          example: kreator.update@piloty.test
+          description: Alamat email baru pengganti
+        kataSandi:
+          type: string
+          minLength: 8
+          example: PasswordBaru123!
+          description: Kata sandi baru pengganti (minimal 8 karakter)
+    SessionResponse:
+      type: object
+      required:
+        - id
+        - uuid
+        - userId
+        - expiresAt
+        - createdAt
+      properties:
+        id:
+          type: integer
+          example: 10
+          description: Identifier unik primer sesi
+        uuid:
+          type: string
+          format: uuid
+          example: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+          description: Token sesi unik CSPRNG
+        userId:
+          type: integer
+          example: 1
+          description: Foreign key yang merujuk pada User.id
+        expiresAt:
+          type: string
+          format: date-time
+          example: '2026-11-27T16:00:00.000Z'
+          description: Batas waktu kedaluwarsa masa aktif sesi
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-11-27T08:00:00.000Z'
+          description: Waktu sesi diterbitkan
+    SessionListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionResponse'
+          description: Daftar seluruh sesi aktif milik pengguna
+    InvalidParam:
+      type: object
+      required:
+        - name
+        - reason
+      properties:
+        name:
+          type: string
+          example: email
+          description: Nama field atau parameter yang melanggar validasi
+        reason:
+          type: string
+          example: Format email tidak valid.
+          description: Deskripsi penyebab kegagalan validasi
+    ProblemDetails:
+      type: object
+      description: Spesifikasi representasi galat standar RFC 9457
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://api.piloty.test/errors/validation-error
+          description: URI referensi tipe galat spesifik
+        title:
+          type: string
+          example: Unprocessable Content
+          description: Ringkasan singkat jenis galat terbaca manusia
+        status:
+          type: integer
+          example: 422
+          description: Kode status HTTP numerik
+        detail:
+          type: string
+          example: Data masukan tidak memenuhi ketentuan validasi skema.
+          description: Penjelasan rinci masalah yang terjadi pada request terkait
+        instance:
+          type: string
+          example: /api/v1/users
+          description: URI rute aktual yang memicu masalah
+        invalid-params:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvalidParam'
+          description: Daftar rincian galat validasi per kolom/parameter masukan
