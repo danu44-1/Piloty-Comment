@@ -1,18 +1,22 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import FormMasuk from "@/components/FormMasuk";
 import { bacaSesi } from "@/lib/scheme/session";
+import Loading from "@/app/auth/login/loading";
 
 export const metadata: Metadata = {
   title: "Masuk | PilotyComment",
   description: "Masuk ke dashboard moderasi komentar.",
 };
 
-export default async function HalamanMasuk({
+async function KontenMasuk({
   searchParams,
 }: {
   searchParams: Promise<{ terdaftar?: string }>;
 }) {
+  await connection();
   const sesi = await bacaSesi();
   if (sesi) redirect("/");
   const params = await searchParams;
@@ -44,5 +48,17 @@ export default async function HalamanMasuk({
         />
       </section>
     </main>
+  );
+}
+
+export default function HalamanMasuk({
+  searchParams,
+}: {
+  searchParams: Promise<{ terdaftar?: string }>;
+}) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <KontenMasuk searchParams={searchParams} />
+    </Suspense>
   );
 }

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import {
   bacaIdDariParam,
@@ -15,9 +15,10 @@ type RouteContext = {
  * Path: GET /api/v1/users/{id}/sessions
  * Mengembalikan daftar seluruh sesi aktif yang dimiliki pengguna tertentu.
  */
-export async function GET(request: NextRequest, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
+  const pathname = new URL(request.url).pathname;
   const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, request.nextUrl.pathname);
+  const validasiId = bacaIdDariParam(rawId, pathname);
 
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     });
 
     if (!userAda) {
-      return galatTidakDitemukan("Pengguna", id, request.nextUrl.pathname);
+      return galatTidakDitemukan("Pengguna", id, pathname);
     }
 
     const sessions = await prisma.session.findMany({
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     console.error(`GET /api/v1/users/${id}/sessions error:`, error);
     return galatServer(
       "Gagal mengambil daftar relasi sesi pengguna.",
-      request.nextUrl.pathname
+      pathname
     );
   }
 }

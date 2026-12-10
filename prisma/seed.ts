@@ -46,6 +46,47 @@ async function main() {
     });
     console.log(`Sesi demo sintetis berhasil dibuat untuk user ID: ${user.id}.`);
   }
+
+  // Seeding aturan moderasi bawaan Piloty Comment secara idempoten
+  const aturanBawaan = [
+    {
+      code: "spam",
+      title: "Spam detection",
+      description: "Detect repetitive comments and promotional spam.",
+      category: "spam",
+      enabled: true,
+    },
+    {
+      code: "links",
+      title: "Suspicious links",
+      description: "Flag comments containing suspicious URLs.",
+      category: "links",
+      enabled: true,
+    },
+    {
+      code: "words",
+      title: "Blocked keywords",
+      description: "Block comments containing restricted words.",
+      category: "keywords",
+      enabled: true,
+    },
+    {
+      code: "review",
+      title: "Manual review",
+      description: "Send uncertain comments for manual moderation.",
+      category: "review",
+      enabled: true,
+    },
+  ];
+
+  for (const rule of aturanBawaan) {
+    await prisma.moderationRule.upsert({
+      where: { code: rule.code },
+      update: {},
+      create: rule,
+    });
+  }
+  console.log(`Aturan moderasi bawaan tersedia (${aturanBawaan.length} aturan).`);
 }
 
 main()
