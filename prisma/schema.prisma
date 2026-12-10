@@ -30,3 +30,14 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
 }
+
+model ModerationRule {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  title       String
+  description String
+  category    String   @default("custom")
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

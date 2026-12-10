@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { buatSalt, hashKataSandi } from "@/lib/utils/password";
@@ -17,26 +17,29 @@ import {
  * Mendukung query params: page, limit (maks 50), search, email.
  * Menggunakan $transaction untuk menjamin konsistensi pembacaan data dan penghitungan total.
  */
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
+  let pathname = "/api/v1/users";
   let searchParams: Record<string, string>;
 
   try {
     decodeURIComponent(request.url);
-    searchParams = Object.fromEntries(request.nextUrl.searchParams.entries());
+    const parsedUrl = new URL(request.url);
+    pathname = parsedUrl.pathname;
+    searchParams = Object.fromEntries(parsedUrl.searchParams.entries());
   } catch (error) {
     if (
       error instanceof URIError ||
       (error instanceof Error && error.message.includes("malformed"))
     ) {
-      return galatQueryRusak(request.nextUrl.pathname);
+      return galatQueryRusak(pathname);
     }
-    return galatQueryRusak(request.nextUrl.pathname);
+    return galatQueryRusak(pathname);
   }
 
   const hasilValidasi = skemaUserQuery.safeParse(searchParams);
 
   if (!hasilValidasi.success) {
-    return galatValidasiZod(hasilValidasi.error, request.nextUrl.pathname);
+    return galatValidasiZod(hasilValidasi.error, pathname);
   }
 
   const { page, limit, search, email } = hasilValidasi.data;
@@ -96,7 +99,7 @@ export async function GET(request: NextRequest) {
     console.error("GET /api/v1/users error:", error);
     return galatServer(
       "Gagal mengambil daftar pengguna dari basis data.",
-      request.nextUrl.pathname
+      pathname
     );
   }
 }
@@ -106,19 +109,20 @@ export async function GET(request: NextRequest) {
  * Path: POST /api/v1/users
  * Menerima body JSON: { email, kataSandi }
  */
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
+  const pathname = new URL(request.url).pathname;
   let rawBody: unknown;
 
   try {
     rawBody = await request.json();
   } catch {
-    return galatJsonRusak(request.nextUrl.pathname);
+    return galatJsonRusak(pathname);
   }
 
   const hasilValidasi = skemaPostUser.safeParse(rawBody);
 
   if (!hasilValidasi.success) {
-    return galatValidasiZod(hasilValidasi.error, request.nextUrl.pathname);
+    return galatValidasiZod(hasilValidasi.error, pathname);
   }
 
   const emailNormal = hasilValidasi.data.email.trim().toLowerCase();
@@ -154,14 +158,14 @@ export async function POST(request: NextRequest) {
     ) {
       return galatKonflik(
         "Alamat email sudah terdaftar pada sistem.",
-        request.nextUrl.pathname
+        pathname
       );
     }
 
     console.error("POST /api/v1/users error:", error);
     return galatServer(
       "Gagal menyimpan data pengguna baru.",
-      request.nextUrl.pathname
+      pathname
     );
   }
 }

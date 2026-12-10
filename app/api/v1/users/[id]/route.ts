@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { buatSalt, hashKataSandi } from "@/lib/utils/password";
@@ -21,9 +21,10 @@ type RouteContext = {
  * Path: GET /api/v1/users/{id}
  * Menggunakan params Promise dan await; validasi ID berupa bilangan bulat positif.
  */
-export async function GET(request: NextRequest, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
+  const pathname = new URL(request.url).pathname;
   const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, request.nextUrl.pathname);
+  const validasiId = bacaIdDariParam(rawId, pathname);
 
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     });
 
     if (!user) {
-      return galatTidakDitemukan("Pengguna", id, request.nextUrl.pathname);
+      return galatTidakDitemukan("Pengguna", id, pathname);
     }
 
     return NextResponse.json(user, { status: 200 });
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     console.error(`GET /api/v1/users/${id} error:`, error);
     return galatServer(
       "Gagal mengambil detail data pengguna.",
-      request.nextUrl.pathname
+      pathname
     );
   }
 }
@@ -63,9 +64,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
  * Pembaruan parsial: menolak body kosong {} (minimal satu field).
  * Menangani Prisma P2025 sebagai 404 Not Found dan P2002 sebagai 409 Conflict.
  */
-export async function PATCH(request: NextRequest, context: RouteContext) {
+export async function PATCH(request: Request, context: RouteContext) {
+  const pathname = new URL(request.url).pathname;
   const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, request.nextUrl.pathname);
+  const validasiId = bacaIdDariParam(rawId, pathname);
 
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
@@ -77,12 +79,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     rawBody = await request.json();
   } catch {
-    return galatJsonRusak(request.nextUrl.pathname);
+    return galatJsonRusak(pathname);
   }
 
   const hasilValidasi = skemaPatchUser.safeParse(rawBody);
   if (!hasilValidasi.success) {
-    return galatValidasiZod(hasilValidasi.error, request.nextUrl.pathname);
+    return galatValidasiZod(hasilValidasi.error, pathname);
   }
 
   const data: Prisma.UserUpdateInput = {};
@@ -115,13 +117,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       // P2025: Record yang akan di-update tidak ditemukan
       if (error.code === "P2025") {
-        return galatTidakDitemukan("Pengguna", id, request.nextUrl.pathname);
+        return galatTidakDitemukan("Pengguna", id, pathname);
       }
       // P2002: Pelanggaran constraint unique email
       if (error.code === "P2002") {
         return galatKonflik(
           "Alamat email sudah digunakan oleh akun lain.",
-          request.nextUrl.pathname
+          pathname
         );
       }
     }
@@ -129,7 +131,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     console.error(`PATCH /api/v1/users/${id} error:`, error);
     return galatServer(
       "Gagal memperbarui data pengguna.",
-      request.nextUrl.pathname
+      pathname
     );
   }
 }
@@ -142,9 +144,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
  * Jika pengguna tidak ada -> P2025 menghasilkan 404 Not Found.
  * Jika sukses (tanpa sesi) -> 204 No Content tanpa bodi.
  */
-export async function DELETE(request: NextRequest, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
+  const pathname = new URL(request.url).pathname;
   const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, request.nextUrl.pathname);
+  const validasiId = bacaIdDariParam(rawId, pathname);
 
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
@@ -162,13 +165,13 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       // P2025: Record pengguna tidak ditemukan di database
       if (error.code === "P2025") {
-        return galatTidakDitemukan("Pengguna", id, request.nextUrl.pathname);
+        return galatTidakDitemukan("Pengguna", id, pathname);
       }
       // P2003: Pelanggaran constraint foreign key (onDelete: Restrict karena sesi aktif masih ada)
       if (error.code === "P2003") {
         return galatKonflik(
           "Pengguna tidak dapat dihapus karena masih memiliki relasi data sesi aktif (aturan relasi onDelete: Restrict).",
-          request.nextUrl.pathname
+          pathname
         );
       }
     }
@@ -176,7 +179,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     console.error(`DELETE /api/v1/users/${id} error:`, error);
     return galatServer(
       "Gagal menghapus data pengguna.",
-      request.nextUrl.pathname
+      pathname
     );
   }
 }

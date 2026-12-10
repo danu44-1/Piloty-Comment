@@ -1,11 +1,13 @@
 openapi: 3.1.0
 info:
   title: Piloty Comment API
-  version: 0.2.0
+  version: 0.3.0
   description: >-
     Spesifikasi REST API untuk Platform Moderasi Komentar Video YouTube Piloty
-    Comment. Menyediakan pengelolaan akun kreator (User) dan relasi sesi aktif
-    (Session) dengan kepatuhan format galat RFC 9457 Problem Details.
+    Comment. Menyediakan pengelolaan akun kreator (User), relasi sesi aktif
+    (Session), katalog aturan moderasi bersama (ModerationRule), serta konsumsi
+    layanan eksternal YouTube oEmbed API dengan kepatuhan format galat RFC 9457
+    Problem Details.
   license:
     name: MIT
     identifier: MIT
@@ -311,6 +313,279 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /rules:
+    get:
+      summary: Mengambil daftar aturan moderasi komentar
+      description: >-
+        Mengambil koleksi aturan moderasi yang tersimpan di PostgreSQL dengan
+        dukungan filter opsional berdasarkan kategori dan status aktif.
+      operationId: getRules
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: Filter berdasarkan kategori aturan moderasi
+          schema:
+            type: string
+            enum: [spam, links, keywords, review, custom]
+        - name: enabled
+          in: query
+          required: false
+          description: Filter berdasarkan status aktif aturan (true atau false)
+          schema:
+            type: string
+            enum: ['true', 'false']
+      responses:
+        '200':
+          description: Daftar aturan moderasi berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationRuleListResponse'
+        '400':
+          description: Parameter kueri rusak atau sintaks encoding malformed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Parameter kueri tidak memenuhi validasi Zod
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    post:
+      summary: Menambahkan aturan moderasi baru
+      description: >-
+        Membuat entitas ModerationRule baru di PostgreSQL dan menandai cache
+        tag "rules" sebagai basi melalui revalidateTag("rules", "max").
+      operationId: createRule
+      requestBody:
+        required: true
+        description: Payload aturan moderasi baru yang akan disimpan
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRuleRequest'
+      responses:
+        '201':
+          description: Aturan moderasi berhasil dibuat
+          headers:
+            Location:
+              description: URI resource aturan moderasi yang baru dibuat
+              schema:
+                type: string
+                example: /api/v1/rules/5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationRuleResponse'
+        '400':
+          description: Sintaks payload JSON rusak atau tidak dapat diuraikan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Konflik duplikasi kode aturan moderasi (Prisma P2002)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Payload tidak memenuhi validasi skema Zod
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /rules/{id}:
+    get:
+      summary: Mengambil detail aturan moderasi tunggal
+      description: Mengambil detail satu entitas ModerationRule berdasarkan ID.
+      operationId: getRuleById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif aturan moderasi
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      responses:
+        '200':
+          description: Detail aturan moderasi berhasil ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationRuleResponse'
+        '400':
+          description: Parameter ID bukan bilangan bulat positif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Aturan moderasi tidak ditemukan
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    patch:
+      summary: Memperbarui sebagian atribut aturan moderasi
+      description: >-
+        Memperbarui sebagian atribut aturan moderasi (code, title, description,
+        category, atau enabled) dan membatalkan cache tag "rules".
+      operationId: updateRuleById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif aturan moderasi
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      requestBody:
+        required: true
+        description: Minimal satu atribut aturan yang ingin diperbarui
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRuleRequest'
+      responses:
+        '200':
+          description: Aturan moderasi berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationRuleResponse'
+        '400':
+          description: Parameter ID tidak valid atau sintaks JSON rusak
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Aturan moderasi tidak ditemukan (Prisma P2025)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Konflik duplikasi kode aturan (Prisma P2002)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Bodi kosong atau nilai field tidak valid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    delete:
+      summary: Menghapus aturan moderasi
+      description: >-
+        Menghapus entitas ModerationRule berdasarkan ID dan membatalkan cache
+        tag "rules".
+      operationId: deleteRuleById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID bilangan bulat positif aturan moderasi
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      responses:
+        '204':
+          description: Aturan moderasi berhasil dihapus tanpa konten bodi
+        '400':
+          description: Parameter ID bukan bilangan bulat positif
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Aturan moderasi tidak ditemukan (Prisma P2025)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Kesalahan internal server
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /youtube/oembed:
+    get:
+      summary: Mengambil metadata video publik dari YouTube oEmbed API
+      description: >-
+        Mengonsumsi layanan eksternal YouTube oEmbed API dari server dengan
+        batas waktu 3 detik, validasi Zod, header Cache-Control: no-store, serta
+        fallback 503 Problem Details saat layanan eksternal gagal.
+      operationId: getYoutubeOembed
+      parameters:
+        - name: videoId
+          in: query
+          required: false
+          description: ID video YouTube (11 karakter alfanumerik, '-' atau '_')
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{11}$'
+            example: dQw4w9WgXcQ
+      responses:
+        '200':
+          description: Metadata video YouTube berhasil diambil
+          headers:
+            Cache-Control:
+              description: Mencegah peramban dan proxy menyimpan metadata live
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YoutubeOembedResponse'
+        '422':
+          description: Format parameter videoId tidak valid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Layanan YouTube oEmbed tidak dapat dihubungi atau format berubah
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 components:
   schemas:
     UserResponse:
@@ -509,3 +784,147 @@ components:
           items:
             $ref: '#/components/schemas/InvalidParam'
           description: Daftar rincian galat validasi per kolom/parameter masukan
+    ModerationRuleResponse:
+      type: object
+      required:
+        - id
+        - code
+        - title
+        - description
+        - category
+        - enabled
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          example: 1
+          description: Identifier unik primer aturan moderasi
+        code:
+          type: string
+          example: spam
+          description: Kode slug unik aturan moderasi
+        title:
+          type: string
+          example: Spam detection
+          description: Nama aturan moderasi
+        description:
+          type: string
+          example: Detect repetitive comments and promotional spam.
+          description: Penjelasan fungsi aturan moderasi
+        category:
+          type: string
+          enum: [spam, links, keywords, review, custom]
+          example: spam
+          description: Kategori klasifikasi aturan moderasi
+        enabled:
+          type: boolean
+          example: true
+          description: Status aktif atau nonaktif aturan moderasi
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-10T10:00:00.000Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-12-10T10:00:00.000Z'
+    ModerationRuleListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationRuleResponse'
+          description: Daftar seluruh aturan moderasi
+    CreateRuleRequest:
+      type: object
+      required:
+        - code
+        - title
+        - description
+        - category
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 50
+          pattern: '^[a-z0-9-]+$'
+          example: phishing-url
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Phishing URL blocker
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Memblokir tautan pemendek URL yang terindikasi phishing.
+        category:
+          type: string
+          enum: [spam, links, keywords, review, custom]
+          example: links
+        enabled:
+          type: boolean
+          default: true
+          example: true
+    UpdateRuleRequest:
+      type: object
+      description: Payload pembaruan parsial aturan moderasi (minimal satu field)
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 50
+          pattern: '^[a-z0-9-]+$'
+          example: phishing-url
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Spam detection (diperbarui)
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Mendeteksi komentar berulang dan promosi otomatis.
+        category:
+          type: string
+          enum: [spam, links, keywords, review, custom]
+          example: spam
+        enabled:
+          type: boolean
+          example: false
+    YoutubeOembedResponse:
+      type: object
+      required:
+        - videoId
+        - judul
+        - kanal
+        - urlKanal
+        - thumbnailUrl
+        - penyedia
+      properties:
+        videoId:
+          type: string
+          example: dQw4w9WgXcQ
+        judul:
+          type: string
+          example: Rick Astley - Never Gonna Give You Up (Official Video)
+        kanal:
+          type: string
+          example: Rick Astley
+        urlKanal:
+          type: string
+          format: uri
+          example: https://www.youtube.com/@RickAstleyYT
+        thumbnailUrl:
+          type: string
+          format: uri
+          example: https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg
+        penyedia:
+          type: string
+          example: YouTube
