@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import FormMasuk from "@/components/FormMasuk";
-import { bacaSesi } from "@/lib/scheme/session";
+import { ambilSesi } from "@/lib/dal";
 import Loading from "@/app/auth/login/loading";
 
 export const metadata: Metadata = {
@@ -17,7 +17,7 @@ async function KontenMasuk({
   searchParams: Promise<{ terdaftar?: string }>;
 }) {
   await connection();
-  const sesi = await bacaSesi();
+  const sesi = await ambilSesi();
   if (sesi) redirect("/");
   const params = await searchParams;
 

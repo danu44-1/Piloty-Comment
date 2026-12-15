@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { hashPassword } from "better-auth/crypto";
 import { Prisma } from "@/generated/prisma/client";
+import { ambilSesi } from "@/lib/dal";
+import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
-import { buatSalt, hashKataSandi } from "@/lib/utils/password";
 import { skemaUserQuery, skemaPostUser } from "@/lib/scheme/api-user";
 import {
   galatJsonRusak,
@@ -9,13 +12,14 @@ import {
   galatValidasiZod,
   galatKonflik,
   galatServer,
+  galatTidakTerautentikasi,
+  galatTerlarang,
 } from "@/lib/api/problem-details";
 
 /**
- * Operasi 1: GET Koleksi Pengguna
- * Path: GET /api/v1/users
- * Mendukung query params: page, limit (maks 50), search, email.
- * Menggunakan $transaction untuk menjamin konsistensi pembacaan data dan penghitungan total.
+ * GET /api/v1/users
+ * Endpoint khusus ADMIN untuk melihat daftar pengguna (DTO minimal tanpa kolom rahasia).
+ * Menunjukkan perbedaan 401 (tanpa sesi), 403 (bukan ADMIN), dan 200 (ADMIN).
  */
 export async function GET(request: Request) {
   let pathname = "/api/v1/users";
@@ -26,18 +30,19 @@ export async function GET(request: Request) {
     const parsedUrl = new URL(request.url);
     pathname = parsedUrl.pathname;
     searchParams = Object.fromEntries(parsedUrl.searchParams.entries());
-  } catch (error) {
-    if (
-      error instanceof URIError ||
-      (error instanceof Error && error.message.includes("malformed"))
-    ) {
-      return galatQueryRusak(pathname);
-    }
+  } catch {
     return galatQueryRusak(pathname);
   }
 
-  const hasilValidasi = skemaUserQuery.safeParse(searchParams);
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "pengguna:lihat")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
 
+  const hasilValidasi = skemaUserQuery.safeParse(searchParams);
   if (!hasilValidasi.success) {
     return galatValidasiZod(hasilValidasi.error, pathname);
   }
@@ -53,7 +58,10 @@ export async function GET(request: Request) {
 
   if (search) {
     conditions.push({
-      email: { contains: search.trim().toLowerCase(), mode: "insensitive" },
+      OR: [
+        { email: { contains: search.trim().toLowerCase(), mode: "insensitive" } },
+        { name: { contains: search.trim(), mode: "insensitive" } },
+      ],
     });
   }
 
@@ -63,18 +71,18 @@ export async function GET(request: Request) {
   const skip = (page - 1) * limit;
 
   try {
-    // Pengambilan data dan kalkulasi meta total melalui transaksi baca
     const [total, users] = await prisma.$transaction([
       prisma.user.count({ where }),
       prisma.user.findMany({
         where,
         skip,
         take: limit,
-        orderBy: { id: "asc" },
+        orderBy: { createdAt: "asc" },
         select: {
           id: true,
-          uuid: true,
+          name: true,
           email: true,
+          role: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -93,26 +101,33 @@ export async function GET(request: Request) {
           totalPages,
         },
       },
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error) {
     console.error("GET /api/v1/users error:", error);
     return galatServer(
       "Gagal mengambil daftar pengguna dari basis data.",
-      pathname
+      pathname,
     );
   }
 }
 
 /**
- * Operasi 2: POST Entitas Pengguna Baru
- * Path: POST /api/v1/users
- * Menerima body JSON: { email, kataSandi }
+ * POST /api/v1/users
+ * Endpoint khusus ADMIN untuk membuat akun pengguna baru (role selalu default MODERATOR).
  */
 export async function POST(request: Request) {
   const pathname = new URL(request.url).pathname;
-  let rawBody: unknown;
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "pengguna:kelola")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
+  let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
@@ -120,29 +135,47 @@ export async function POST(request: Request) {
   }
 
   const hasilValidasi = skemaPostUser.safeParse(rawBody);
-
   if (!hasilValidasi.success) {
     return galatValidasiZod(hasilValidasi.error, pathname);
   }
 
   const emailNormal = hasilValidasi.data.email.trim().toLowerCase();
-  const salt = buatSalt();
-  const passwordHash = hashKataSandi(hasilValidasi.data.kataSandi, salt);
+  const nama =
+    hasilValidasi.data.name?.trim() || emailNormal.split("@")[0] || "Pengguna";
+  const passwordHash = await hashPassword(hasilValidasi.data.kataSandi);
+  const userId = randomUUID();
 
   try {
-    const userBaru = await prisma.user.create({
-      data: {
-        email: emailNormal,
-        salt,
-        passwordHash,
-      },
-      select: {
-        id: true,
-        uuid: true,
-        email: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+    const userBaru = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          id: userId,
+          name: nama,
+          email: emailNormal,
+          emailVerified: false,
+          role: "MODERATOR",
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+
+      await tx.account.create({
+        data: {
+          id: randomUUID(),
+          accountId: userId,
+          providerId: "credential",
+          userId,
+          password: passwordHash,
+        },
+      });
+
+      return user;
     });
 
     return NextResponse.json(userBaru, {
@@ -158,14 +191,11 @@ export async function POST(request: Request) {
     ) {
       return galatKonflik(
         "Alamat email sudah terdaftar pada sistem.",
-        pathname
+        pathname,
       );
     }
 
     console.error("POST /api/v1/users error:", error);
-    return galatServer(
-      "Gagal menyimpan data pengguna baru.",
-      pathname
-    );
+    return galatServer("Gagal menyimpan data pengguna baru.", pathname);
   }
 }

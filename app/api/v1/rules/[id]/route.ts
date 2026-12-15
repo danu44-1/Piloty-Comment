@@ -1,14 +1,22 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/db/prisma";
+import { ambilSesi } from "@/lib/dal";
+import { boleh } from "@/lib/otorisasi";
+import {
+  ambilRuleMilik,
+  hapusRuleMilik,
+  ubahRuleMilik,
+} from "@/lib/layanan/rules";
 import { skemaPatchRule } from "@/lib/scheme/api-rule";
 import {
   bacaIdDariParam,
   galatJsonRusak,
   galatKonflik,
   galatServer,
+  galatTerlarang,
   galatTidakDitemukan,
+  galatTidakTerautentikasi,
   galatValidasiZod,
 } from "@/lib/api/problem-details";
 
@@ -18,13 +26,22 @@ type RouteContext = {
 
 /**
  * GET /api/v1/rules/{id}
- * Mengambil detail satu aturan moderasi berdasarkan ID bilangan bulat positif.
+ * Mengambil detail satu aturan moderasi dalam cakupan kepemilikan pengguna.
+ * Mengembalikan 404 baik bila tidak ada maupun milik pengguna lain (anti-IDOR).
  */
 export async function GET(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
+
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "rule:lihat")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
   const { id: rawId } = await context.params;
   const validasiId = bacaIdDariParam(rawId, pathname);
-
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
@@ -32,10 +49,7 @@ export async function GET(request: Request, context: RouteContext) {
   const { id } = validasiId;
 
   try {
-    const rule = await prisma.moderationRule.findUnique({
-      where: { id },
-    });
-
+    const rule = await ambilRuleMilik(p, id);
     if (!rule) {
       return galatTidakDitemukan("Aturan moderasi", id, pathname);
     }
@@ -49,13 +63,21 @@ export async function GET(request: Request, context: RouteContext) {
 
 /**
  * PATCH /api/v1/rules/{id}
- * Memperbarui sebagian atribut aturan moderasi dan membatalkan cache tag "rules".
+ * Memperbarui sebagian atribut aturan moderasi dalam cakupan kepemilikan pengguna.
  */
 export async function PATCH(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
+
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "rule:ubah")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
   const { id: rawId } = await context.params;
   const validasiId = bacaIdDariParam(rawId, pathname);
-
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
@@ -75,25 +97,23 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   try {
-    const ruleTerupdate = await prisma.moderationRule.update({
-      where: { id },
-      data: hasilValidasi.data,
-    });
+    const ruleTerupdate = await ubahRuleMilik(p, id, hasilValidasi.data);
+    if (!ruleTerupdate) {
+      return galatTidakDitemukan("Aturan moderasi", id, pathname);
+    }
 
     revalidateTag("rules", "max");
 
     return NextResponse.json(ruleTerupdate, { status: 200 });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === "P2025") {
-        return galatTidakDitemukan("Aturan moderasi", id, pathname);
-      }
-      if (error.code === "P2002") {
-        return galatKonflik(
-          "Kode aturan moderasi sudah digunakan oleh aturan lain.",
-          pathname,
-        );
-      }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return galatKonflik(
+        "Kode aturan moderasi sudah digunakan oleh aturan lain.",
+        pathname,
+      );
     }
 
     console.error(`PATCH /api/v1/rules/${id} error:`, error);
@@ -103,13 +123,22 @@ export async function PATCH(request: Request, context: RouteContext) {
 
 /**
  * DELETE /api/v1/rules/{id}
- * Menghapus aturan moderasi dan membatalkan cache tag "rules".
+ * Menghapus aturan moderasi dalam cakupan kepemilikan pengguna.
+ * Tidak ada atau milik pengguna lain: jawaban sama (404) agar ID tidak terkonfirmasi.
  */
 export async function DELETE(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
+
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "rule:hapus")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
   const { id: rawId } = await context.params;
   const validasiId = bacaIdDariParam(rawId, pathname);
-
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
@@ -117,21 +146,15 @@ export async function DELETE(request: Request, context: RouteContext) {
   const { id } = validasiId;
 
   try {
-    await prisma.moderationRule.delete({
-      where: { id },
-    });
+    const terhapus = await hapusRuleMilik(p, id);
+    if (!terhapus) {
+      return galatTidakDitemukan("Aturan moderasi", id, pathname);
+    }
 
     revalidateTag("rules", "max");
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
-    ) {
-      return galatTidakDitemukan("Aturan moderasi", id, pathname);
-    }
-
     console.error(`DELETE /api/v1/rules/${id} error:`, error);
     return galatServer("Gagal menghapus aturan moderasi.", pathname);
   }

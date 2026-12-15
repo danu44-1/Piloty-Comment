@@ -1,10 +1,14 @@
 "use server";
 
 import { z } from "zod";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isAPIError } from "better-auth/api";
+import { auth } from "@/lib/auth";
+import { ambilSesiLengkap } from "@/lib/dal";
 import {
-  ubahAkun,
+  ubahEmailAkun,
   hapusAkun,
   verifikasiKataSandiId,
 } from "@/lib/data/account";
@@ -14,9 +18,7 @@ import {
   skemaHapusAkun,
 } from "@/lib/scheme/account";
 import {
-  wajibSesi,
-  hapusSesi,
-  perpanjangSesi,
+  perpanjangSesiMilik,
   hapusSesiById,
 } from "@/lib/scheme/session";
 import type { StatusForm } from "@/lib/status-form";
@@ -26,12 +28,16 @@ function nilaiTeks(formData: FormData, nama: string) {
   return typeof nilai === "string" ? nilai : "";
 }
 
-/** Update: Memperbarui alamat email akun pengguna */
+/** Update: Memperbarui alamat email akun pengguna sendiri */
 export async function perbaruiEmail(
   _sebelumnya: StatusForm,
   formData: FormData,
 ): Promise<StatusForm> {
-  const sesi = await wajibSesi();
+  const sesi = await ambilSesiLengkap();
+  if (!sesi) {
+    return { sukses: false, pesan: "Silakan masuk terlebih dahulu." };
+  }
+
   const emailBaru = nilaiTeks(formData, "emailBaru");
   const kataSandiSaatIni = nilaiTeks(formData, "kataSandiSaatIni");
 
@@ -50,8 +56,10 @@ export async function perbaruiEmail(
     };
   }
 
-  // Verifikasi kata sandi lama sebelum mengizinkan pembaruan email
-  const sandiCocok = await verifikasiKataSandiId(sesi.userId, hasil.data.kataSandiSaatIni);
+  const sandiCocok = await verifikasiKataSandiId(
+    sesi.id,
+    hasil.data.kataSandiSaatIni,
+  );
   if (!sandiCocok) {
     return {
       sukses: false,
@@ -62,7 +70,6 @@ export async function perbaruiEmail(
     };
   }
 
-  // Periksa apakah email baru sama dengan email lama
   if (hasil.data.emailBaru.toLowerCase() === sesi.email.toLowerCase()) {
     return {
       sukses: false,
@@ -73,7 +80,7 @@ export async function perbaruiEmail(
     };
   }
 
-  const akunTerbarui = await ubahAkun(sesi.userId, { email: hasil.data.emailBaru });
+  const akunTerbarui = await ubahEmailAkun(sesi.id, hasil.data.emailBaru);
   if (!akunTerbarui) {
     return {
       sukses: false,
@@ -93,12 +100,16 @@ export async function perbaruiEmail(
   };
 }
 
-/** Update: Memperbarui kata sandi akun pengguna */
+/** Update: Memperbarui kata sandi melalui Better Auth (scrypt bawaan) */
 export async function perbaruiKataSandi(
   _sebelumnya: StatusForm,
   formData: FormData,
 ): Promise<StatusForm> {
-  const sesi = await wajibSesi();
+  const sesi = await ambilSesiLengkap();
+  if (!sesi) {
+    return { sukses: false, pesan: "Silakan masuk terlebih dahulu." };
+  }
+
   const kataSandiLama = nilaiTeks(formData, "kataSandiLama");
   const kataSandiBaru = nilaiTeks(formData, "kataSandiBaru");
   const konfirmasiKataSandiBaru = nilaiTeks(formData, "konfirmasiKataSandiBaru");
@@ -116,30 +127,42 @@ export async function perbaruiKataSandi(
     };
   }
 
-  // Verifikasi kata sandi lama
-  const sandiCocok = await verifikasiKataSandiId(sesi.userId, hasil.data.kataSandiLama);
-  if (!sandiCocok) {
-    return {
-      sukses: false,
-      galat: {
-        kataSandiLama: ["Kata sandi saat ini tidak cocok."],
+  try {
+    await auth.api.changePassword({
+      headers: await headers(),
+      body: {
+        currentPassword: hasil.data.kataSandiLama,
+        newPassword: hasil.data.kataSandiBaru,
+        revokeOtherSessions: false,
       },
-    };
+    });
+  } catch (error) {
+    if (isAPIError(error)) {
+      return {
+        sukses: false,
+        galat: {
+          kataSandiLama: ["Kata sandi saat ini tidak cocok."],
+        },
+      };
+    }
+    throw error;
   }
-
-  await ubahAkun(sesi.userId, { kataSandi: hasil.data.kataSandiBaru });
 
   revalidatePath("/settings");
   return {
     sukses: true,
-    pesan: "Kata sandi berhasil diperbarui dengan aman (KDF scrypt).",
+    pesan: "Kata sandi berhasil diperbarui melalui Better Auth (scrypt).",
   };
 }
 
 /** Update: Perpanjang masa aktif sesi saat ini di database */
 export async function perpanjangSesiAction(): Promise<StatusForm> {
-  await wajibSesi();
-  const berhasil = await perpanjangSesi(8);
+  const sesi = await ambilSesiLengkap();
+  if (!sesi) {
+    return { sukses: false, pesan: "Silakan masuk terlebih dahulu." };
+  }
+
+  const berhasil = await perpanjangSesiMilik(sesi.sessionId, sesi.id, 7);
 
   if (!berhasil) {
     return {
@@ -152,33 +175,41 @@ export async function perpanjangSesiAction(): Promise<StatusForm> {
   revalidatePath("/");
   return {
     sukses: true,
-    pesan: "Masa aktif sesi berhasil diperpanjang 8 jam ke depan.",
+    pesan: "Masa aktif sesi berhasil diperpanjang 7 hari ke depan.",
   };
 }
 
-/** Delete: Mengakhiri sesi tertentu dari daftar sesi */
-export async function akhiriSesiTertentuAction(formData: FormData): Promise<void> {
-  const sesi = await wajibSesi();
-  const idStr = formData.get("sessionId");
-  const id = typeof idStr === "string" ? parseInt(idStr, 10) : NaN;
-
-  if (!Number.isNaN(id)) {
-    if (sesi.id === id) {
-      await hapusSesi();
-      redirect("/auth/login");
-    } else {
-      await hapusSesiById(id, sesi.userId);
-      revalidatePath("/settings");
-    }
+/** Delete: Mengakhiri sesi tertentu milik pengguna sendiri (anti-IDOR) */
+export async function akhiriSesiTertentuAction(
+  formData: FormData,
+): Promise<void> {
+  const sesi = await ambilSesiLengkap();
+  if (!sesi) {
+    redirect("/auth/login");
   }
+
+  const sessionId = nilaiTeks(formData, "sessionId").trim();
+  if (!sessionId) return;
+
+  if (sesi.sessionId === sessionId) {
+    await auth.api.signOut({ headers: await headers() });
+    redirect("/auth/login");
+  }
+
+  await hapusSesiById(sessionId, sesi.id);
+  revalidatePath("/settings");
 }
 
-/** Delete: Menghapus akun pengguna dan seluruh sesi terkait secara atomik */
+/** Delete: Menghapus akun sendiri beserta seluruh sesi terkait secara atomik */
 export async function hapusAkunPengguna(
   _sebelumnya: StatusForm,
   formData: FormData,
 ): Promise<StatusForm> {
-  const sesi = await wajibSesi();
+  const sesi = await ambilSesiLengkap();
+  if (!sesi) {
+    return { sukses: false, pesan: "Silakan masuk terlebih dahulu." };
+  }
+
   const kataSandiKonfirmasi = nilaiTeks(formData, "kataSandiKonfirmasi");
   const teksKonfirmasi = nilaiTeks(formData, "teksKonfirmasi");
 
@@ -194,8 +225,10 @@ export async function hapusAkunPengguna(
     };
   }
 
-  // Verifikasi kata sandi sebelum eksekusi penghapusan atomik
-  const sandiCocok = await verifikasiKataSandiId(sesi.userId, hasil.data.kataSandiKonfirmasi);
+  const sandiCocok = await verifikasiKataSandiId(
+    sesi.id,
+    hasil.data.kataSandiKonfirmasi,
+  );
   if (!sandiCocok) {
     return {
       sukses: false,
@@ -205,9 +238,8 @@ export async function hapusAkunPengguna(
     };
   }
 
-  // Hapus akun beserta seluruh sesi melalui transaksi database RESTRICT
-  await hapusAkun(sesi.userId);
-  await hapusSesi();
+  await auth.api.signOut({ headers: await headers() });
+  await hapusAkun(sesi.id);
 
   redirect("/auth/signup?dihapus=1");
 }

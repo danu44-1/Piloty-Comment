@@ -6,10 +6,12 @@ vi.mock("next/cache", () => ({
   cacheLife: vi.fn(),
   cacheTag: vi.fn(),
 }));
+vi.mock("@/lib/dal", () => ({ ambilSesi: vi.fn() }));
 
 import { revalidateTag } from "next/cache";
+import { ambilSesi } from "@/lib/dal";
 import { GET, POST } from "@/app/api/v1/rules/route";
-import { prisma } from "@/lib/db/prisma";
+import { ADMIN, buatDataUji } from "../data-uji";
 
 const URL_RULES = "http://localhost/api/v1/rules";
 
@@ -31,16 +33,9 @@ const aturanBaru = {
 };
 
 beforeEach(async () => {
-  await prisma.moderationRule.deleteMany();
-  await prisma.moderationRule.create({
-    data: {
-      code: "spam",
-      title: "Spam detection",
-      description: "Data uji sintetis aturan spam.",
-      category: "spam",
-      enabled: true,
-    },
-  });
+  await buatDataUji();
+  vi.mocked(ambilSesi).mockResolvedValue(ADMIN);
+  vi.mocked(revalidateTag).mockClear();
 });
 
 describe("GET dan POST /api/v1/rules", () => {

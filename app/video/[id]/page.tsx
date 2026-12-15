@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import VideoDetail from "@/components/video/VideoDetail";
 import { getVideoById } from "@/lib/data";
-import { wajibSesi } from "@/lib/scheme/session";
+import { sesiWajib } from "@/lib/dal";
 import Loading from "@/app/video/[id]/loading";
 
 type VideoDetailsPageProps = {
@@ -12,7 +12,7 @@ type VideoDetailsPageProps = {
 
 async function VideoDetailTerproteksi({ params }: VideoDetailsPageProps) {
   await connection();
-  await wajibSesi();
+  await sesiWajib();
   const { id } = await params;
   const video = await getVideoById(id);
 

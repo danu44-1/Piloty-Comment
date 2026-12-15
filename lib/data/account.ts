@@ -1,143 +1,83 @@
 import "server-only";
 
+import { verifyPassword } from "better-auth/crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import {
-  buatSalt,
-  cocokKataSandi,
-  hashKataSandi,
-} from "@/lib/utils/password";
 
 export type AkunPublik = {
-  id: number;
-  uuid: string;
+  id: string;
+  name: string;
   email: string;
+  role: string;
   createdAt: Date;
   updatedAt: Date;
 };
-
-export type AkunTerverifikasi = Pick<AkunPublik, "id" | "uuid" | "email">;
 
 function normalisasiEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
-function keAkunPublik(akun: AkunPublik): AkunPublik {
-  return {
-    id: akun.id,
-    uuid: akun.uuid,
-    email: akun.email,
-    createdAt: akun.createdAt,
-    updatedAt: akun.updatedAt,
-  };
-}
-
-/** Read: check whether an account exists without exposing password data. */
-export async function emailSudahTerdaftar(email: string) {
-  const akun = await prisma.user.findUnique({
-    where: { email: normalisasiEmail(email) },
-    select: { id: true },
-  });
-
-  return akun !== null;
-}
-
-/** Create: persist a new account with a unique salt and derived password hash. */
-export async function buatAkun(email: string, kataSandi: string) {
-  const emailNormal = normalisasiEmail(email);
-  const salt = buatSalt();
-
-  try {
-    await prisma.user.create({
-      data: {
-        email: emailNormal,
-        salt,
-        passwordHash: hashKataSandi(kataSandi, salt),
-      },
-    });
-
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      return false;
-    }
-
-    throw error;
-  }
-}
-
-/** Read: verify credentials and return only the identity needed for a session. */
-export async function verifikasiAkun(
-  email: string,
-  kataSandi: string,
-): Promise<AkunTerverifikasi | null> {
-  const akun = await prisma.user.findUnique({
-    where: { email: normalisasiEmail(email) },
-    select: { id: true, uuid: true, email: true, salt: true, passwordHash: true },
-  });
-
-  if (!akun || !cocokKataSandi(kataSandi, akun.salt, akun.passwordHash)) {
-    return null;
-  }
-
-  return { id: akun.id, uuid: akun.uuid, email: akun.email };
-}
-
-/** Read: verify whether a given password is correct for an existing user id. */
+/** Verifikasi kata sandi terhadap akun credential Better Auth (scrypt). */
 export async function verifikasiKataSandiId(
-  id: number,
+  userId: string,
   kataSandi: string,
 ): Promise<boolean> {
-  const akun = await prisma.user.findUnique({
-    where: { id },
-    select: { salt: true, passwordHash: true },
+  const credentialAccount = await prisma.account.findFirst({
+    where: { userId, providerId: "credential" },
+    select: { password: true },
   });
 
-  if (!akun) {
+  if (!credentialAccount?.password) {
     return false;
   }
 
-  return cocokKataSandi(kataSandi, akun.salt, akun.passwordHash);
+  return verifyPassword({
+    hash: credentialAccount.password,
+    password: kataSandi,
+  });
 }
 
-/** Read: fetch the public account record by its database id. */
-export async function ambilAkun(id: number): Promise<AkunPublik | null> {
+/** Membaca data publik akun berdasarkan ID Better Auth (DTO minimal). */
+export async function ambilAkun(id: string): Promise<AkunPublik | null> {
   const akun = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, uuid: true, email: true, createdAt: true, updatedAt: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 
-  return akun ? keAkunPublik(akun) : null;
+  if (!akun) return null;
+  return {
+    ...akun,
+    role: akun.role === "ADMIN" ? "ADMIN" : "MODERATOR",
+  };
 }
 
-/** Update: change an account email and/or password without returning secrets. */
-export async function ubahAkun(
-  id: number,
-  perubahan: { email?: string; kataSandi?: string },
-) {
-  const data: Prisma.UserUpdateInput = {};
-
-  if (perubahan.email !== undefined) {
-    data.email = normalisasiEmail(perubahan.email);
-  }
-
-  if (perubahan.kataSandi !== undefined) {
-    const salt = buatSalt();
-    data.salt = salt;
-    data.passwordHash = hashKataSandi(perubahan.kataSandi, salt);
-  }
-
+/** Memperbarui email akun tanpa mengembalikan kolom sensitif. */
+export async function ubahEmailAkun(id: string, emailBaru: string) {
   try {
     const akun = await prisma.user.update({
       where: { id },
-      data,
-      select: { id: true, uuid: true, email: true, createdAt: true, updatedAt: true },
+      data: { email: normalisasiEmail(emailBaru) },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
 
-    return keAkunPublik(akun);
+    return {
+      ...akun,
+      role: akun.role === "ADMIN" ? "ADMIN" : "MODERATOR",
+    };
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -150,14 +90,12 @@ export async function ubahAkun(
   }
 }
 
-/**
- * Delete: remove an account and its sessions atomically.
- * Session.userId memakai ON DELETE RESTRICT, jadi sesi dihapus lebih dulu di
- * dalam transaksi yang sama. Jika salah satu langkah gagal, keduanya di-rollback.
- */
-export async function hapusAkun(id: number) {
+/** Menghapus akun beserta seluruh sesi, akun kredensial, dan aturan secara atomik. */
+export async function hapusAkun(id: string) {
   return prisma.$transaction(async (tx) => {
     await tx.session.deleteMany({ where: { userId: id } });
+    await tx.account.deleteMany({ where: { userId: id } });
+    await tx.moderationRule.deleteMany({ where: { pemilikId: id } });
     const hasil = await tx.user.deleteMany({ where: { id } });
     return hasil.count > 0;
   });

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
 // Mock server-only agar script pengujian mandiri dapat mengimpor Route Handlers tanpa error Next.js
@@ -245,7 +246,9 @@ async function jalankanPengujian() {
     // Buat sesi sintetis yang berelasi dengan user ini
     const sesiBaru = await prisma.session.create({
       data: {
-        userId: idBaru,
+        id: randomUUID(),
+        token: randomUUID(),
+        userId: String(idBaru),
         expiresAt: new Date(Date.now() + 8 * 3600 * 1000),
       },
     });

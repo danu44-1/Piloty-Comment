@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
+import { ambilSesi } from "@/lib/dal";
+import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
 import {
-  bacaIdDariParam,
+  bacaIdPenggunaDariParam,
   galatTidakDitemukan,
   galatServer,
+  galatTidakTerautentikasi,
+  galatTerlarang,
 } from "@/lib/api/problem-details";
 
 type RouteContext = {
@@ -11,15 +15,22 @@ type RouteContext = {
 };
 
 /**
- * Operasi 6: GET Relasi Sesi Pengguna
- * Path: GET /api/v1/users/{id}/sessions
- * Mengembalikan daftar seluruh sesi aktif yang dimiliki pengguna tertentu.
+ * GET /api/v1/users/{id}/sessions
+ * Khusus ADMIN: melihat daftar sesi aktif milik pengguna tertentu (DTO minimal tanpa token).
  */
 export async function GET(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
-  const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, pathname);
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "pengguna:lihat")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
+  const { id: rawId } = await context.params;
+  const validasiId = bacaIdPenggunaDariParam(rawId, pathname);
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
@@ -41,10 +52,10 @@ export async function GET(request: Request, context: RouteContext) {
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
-        uuid: true,
         userId: true,
         expiresAt: true,
         createdAt: true,
+        userAgent: true,
       },
     });
 
@@ -53,7 +64,7 @@ export async function GET(request: Request, context: RouteContext) {
     console.error(`GET /api/v1/users/${id}/sessions error:`, error);
     return galatServer(
       "Gagal mengambil daftar relasi sesi pengguna.",
-      pathname
+      pathname,
     );
   }
 }

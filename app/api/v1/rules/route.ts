@@ -1,19 +1,23 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/db/prisma";
+import { ambilSesi } from "@/lib/dal";
+import { boleh } from "@/lib/otorisasi";
+import { buatRuleMilik, daftarRuleMilik } from "@/lib/layanan/rules";
 import { skemaPostRule, skemaRuleQuery } from "@/lib/scheme/api-rule";
 import {
   galatJsonRusak,
   galatKonflik,
   galatQueryRusak,
   galatServer,
+  galatTerlarang,
+  galatTidakTerautentikasi,
   galatValidasiZod,
 } from "@/lib/api/problem-details";
 
 /**
  * GET /api/v1/rules
- * Mengambil daftar aturan moderasi dengan filter opsional category dan enabled.
+ * Mengambil daftar aturan moderasi dalam cakupan pengguna (MODERATOR: milik sendiri, ADMIN: semua).
  */
 export async function GET(request: Request) {
   let pathname = "/api/v1/rules";
@@ -28,23 +32,23 @@ export async function GET(request: Request) {
     return galatQueryRusak(pathname);
   }
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "rule:lihat")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
   const hasilValidasi = skemaRuleQuery.safeParse(searchParams);
   if (!hasilValidasi.success) {
     return galatValidasiZod(hasilValidasi.error, pathname);
   }
 
-  const where: Prisma.ModerationRuleWhereInput = {};
-  if (hasilValidasi.data.category !== undefined) {
-    where.category = hasilValidasi.data.category;
-  }
-  if (hasilValidasi.data.enabled !== undefined) {
-    where.enabled = hasilValidasi.data.enabled;
-  }
-
   try {
-    const rules = await prisma.moderationRule.findMany({
-      where,
-      orderBy: { id: "asc" },
+    const rules = await daftarRuleMilik(p, {
+      category: hasilValidasi.data.category,
+      enabled: hasilValidasi.data.enabled,
     });
 
     return NextResponse.json({ data: rules }, { status: 200 });
@@ -59,12 +63,20 @@ export async function GET(request: Request) {
 
 /**
  * POST /api/v1/rules
- * Menambahkan aturan moderasi baru dan membatalkan cache tag "rules".
+ * Menambahkan aturan moderasi baru dengan pemilikId yang selalu berasal dari sesi server.
  */
 export async function POST(request: Request) {
   const pathname = new URL(request.url).pathname;
-  let rawBody: unknown;
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "rule:buat")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
+  let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
@@ -77,9 +89,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const ruleBaru = await prisma.moderationRule.create({
-      data: hasilValidasi.data,
-    });
+    const ruleBaru = await buatRuleMilik(p, hasilValidasi.data);
 
     revalidateTag("rules", "max");
 

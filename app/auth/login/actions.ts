@@ -1,49 +1,59 @@
 "use server";
 
-import { z } from "zod";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifikasiAkun } from "@/lib/data/account";
+import { isAPIError } from "better-auth/api";
+import { auth } from "@/lib/auth";
 import { skemaMasuk } from "@/lib/scheme/login";
-import { buatSesi, hapusSesi } from "@/lib/scheme/session";
 import type { StatusForm } from "@/lib/status-form";
 
-function nilaiEmail(formData: FormData) {
-  const email = formData.get("email");
-  return typeof email === "string" ? email : "";
+function nilaiTeks(formData: FormData, nama: string) {
+  const nilai = formData.get(nama);
+  return typeof nilai === "string" ? nilai : "";
 }
 
 export async function masuk(
   _sebelumnya: StatusForm,
   formData: FormData,
 ): Promise<StatusForm> {
-  const email = nilaiEmail(formData);
+  const email = nilaiTeks(formData, "email");
   const hasil = skemaMasuk.safeParse({
     email,
-    kataSandi: formData.get("kataSandi"),
+    kataSandi: nilaiTeks(formData, "kataSandi"),
   });
 
   const nilai = { email };
 
+  // Pesan galat dibuat netral agar penyerang tidak dapat menebak email terdaftar
   if (!hasil.success) {
-    return {
-      galat: z.flattenError(hasil.error).fieldErrors,
-      nilai,
-    };
-  }
-
-  const user = await verifikasiAkun(hasil.data.email, hasil.data.kataSandi);
-  if (!user) {
     return {
       pesan: "Email atau kata sandi salah.",
       nilai,
     };
   }
 
-  await buatSesi(user.id);
-  redirect("/");
+  try {
+    await auth.api.signInEmail({
+      body: {
+        email: hasil.data.email.toLowerCase(),
+        password: hasil.data.kataSandi,
+      },
+    });
+  } catch (error) {
+    if (isAPIError(error)) {
+      return {
+        pesan: "Email atau kata sandi salah.",
+        nilai,
+      };
+    }
+    throw error;
+  }
+
+  // redirect() di luar try agar NEXT_REDIRECT tidak tertangkap catch
+  redirect("/rules");
 }
 
 export async function keluar() {
-  await hapusSesi();
+  await auth.api.signOut({ headers: await headers() });
   redirect("/auth/login");
 }
