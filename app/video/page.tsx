@@ -2,12 +2,12 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { getVideos } from "@/lib/data";
 import VideoPage from "@/components/video/VideoPage";
-import { wajibSesi } from "@/lib/scheme/session";
+import { sesiWajib } from "@/lib/dal";
 import VideoLoading from "@/app/video/loading";
 
 async function VideoTerproteksi() {
   await connection();
-  await wajibSesi();
+  await sesiWajib();
   const videos = await getVideos();
 
   return <VideoPage videos={videos} />;

@@ -4,21 +4,23 @@ import type { Metadata } from "next";
 import RulesPage from "@/components/rules/RulesPage";
 import KartuYoutubeOembed from "@/components/KartuYoutubeOembed";
 import MemuatAturan from "@/app/rules/loading";
-import { daftarAturanModerasi } from "@/lib/layanan/rules";
-import { wajibSesi } from "@/lib/scheme/session";
+import { daftarAturanModerasi, daftarRuleMilik } from "@/lib/layanan/rules";
+import { sesiWajib } from "@/lib/dal";
 
 export const metadata: Metadata = {
   title: "Moderation Rules | PilotyComment",
-  description: "Kelola aturan moderasi komentar dan sinkronisasi metadata YouTube.",
+  description: "Kelola aturan moderasi komentar sesuai kepemilikan akun dan peran.",
 };
 
 async function KontenAturanTerproteksi() {
   await connection();
-  await wajibSesi();
-  const { rules, diambilPada } = await daftarAturanModerasi();
-  const pukul = new Date(diambilPada).toLocaleTimeString("id-ID", {
-    timeZone: "Asia/Jakarta",
-  });
+  const pengguna = await sesiWajib();
+  const [rulesMilik, katalogBawaan] = await Promise.all([
+    daftarRuleMilik(pengguna),
+    pengguna.peran === "ADMIN"
+      ? Promise.resolve({ rules: [], diambilPada: new Date().toISOString() })
+      : daftarAturanModerasi(),
+  ]);
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-6 p-5 sm:p-8">
@@ -28,12 +30,12 @@ async function KontenAturanTerproteksi() {
             Moderation Rules
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Data aturan diambil pukul <strong>{pukul} WIB</strong> (cache bersama{" "}
-            <code>rules</code>)
+            Masuk sebagai <strong>{pengguna.email ?? pengguna.id}</strong> (peran:{" "}
+            <span className="font-semibold text-red-600">{pengguna.peran}</span>)
           </p>
         </div>
         <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-          {rules.length} aturan tersimpan di PostgreSQL
+          {rulesMilik.length} aturan dalam cakupan Anda
         </span>
       </div>
 
@@ -47,7 +49,10 @@ async function KontenAturanTerproteksi() {
         <KartuYoutubeOembed />
       </Suspense>
 
-      <RulesPage serverRules={rules} />
+      <RulesPage
+        serverRules={rulesMilik}
+        templateRules={katalogBawaan.rules}
+      />
     </div>
   );
 }

@@ -100,7 +100,8 @@ Seluruh operasi CRUD pada kedua entitas dapat diakses dan diverifikasi melalui a
 * **Database & ORM:** PostgreSQL dengan Prisma ORM 7.10.1 (`@prisma/client`, `@prisma/adapter-pg`, `prisma.config.ts`)
 * **Validasi Skema:** Zod 4.6.7 (Validasi bentuk masukan, sanitasi string, dan validasi semantik)
 * **Tata Letak & Gaya:** Tailwind CSS v4
-* **Kriptografi & Keamanan:** Node.js Crypto (`scryptSync`, `randomBytes`, `randomUUID`, `timingSafeEqual`) dan modul referensi Python (`crypto/core_crypto.py` PBKDF2-HMAC-SHA256).
+* **Autentikasi & Otorisasi (Modul 10):** `better-auth@1.7.30` (adaptor Prisma 7, sesi basis data, hash `scrypt` bawaan, RBAC `MODERATOR`/`ADMIN` dengan `input: false`, Data Access Layer `lib/dal.ts`, matriks akses `lib/otorisasi.ts`, dan proteksi anti-IDOR `pemilikId`)
+* **Kriptografi & Keamanan:** Better Auth `scrypt` & Node.js Crypto (`scryptSync`, `randomBytes`, `randomUUID`, `timingSafeEqual`) dan modul referensi Python (`crypto/core_crypto.py` PBKDF2-HMAC-SHA256).
 
 ---
 

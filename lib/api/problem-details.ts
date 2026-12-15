@@ -130,6 +130,63 @@ export function bacaIdDariParam(
 }
 
 /**
+ * Helper Galat 401: Pengguna belum masuk atau sesi tidak sah
+ */
+export function galatTidakTerautentikasi(
+  detail?: string,
+  instance?: string,
+): NextResponse {
+  return responProblemDetails({
+    type: "https://api.piloty.test/errors/unauthorized",
+    title: "Unauthorized",
+    status: 401,
+    detail: detail ?? "Silakan masuk terlebih dahulu.",
+    instance,
+  });
+}
+
+/**
+ * Helper Galat 403: Pengguna dikenali tetapi perannya tidak memiliki izin
+ */
+export function galatTerlarang(detail?: string, instance?: string): NextResponse {
+  return responProblemDetails({
+    type: "https://api.piloty.test/errors/forbidden",
+    title: "Forbidden",
+    status: 403,
+    detail: detail ?? "Peran Anda tidak memiliki izin untuk aksi ini.",
+    instance,
+  });
+}
+
+/**
+ * Helper Baca ID String: Memvalidasi ID string pengguna (format ID Better Auth)
+ */
+export function bacaIdPenggunaDariParam(
+  param: unknown,
+  instance?: string,
+): { id: string; errorResponse?: never } | { id?: never; errorResponse: NextResponse } {
+  const id = typeof param === "string" ? param.trim() : "";
+  if (!id || !/^[A-Za-z0-9_-]{2,64}$/.test(id)) {
+    return {
+      errorResponse: responProblemDetails({
+        type: "https://api.piloty.test/errors/invalid-id",
+        title: "Bad Request",
+        status: 400,
+        detail: "Parameter ID pengguna tidak valid.",
+        instance,
+        invalidParams: [
+          {
+            name: "id",
+            reason: "ID pengguna harus berupa string alfanumerik (2-64 karakter).",
+          },
+        ],
+      }),
+    };
+  }
+  return { id };
+}
+
+/**
  * Helper Galat 404: Sumber daya tidak ditemukan
  */
 export function galatTidakDitemukan(

@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
+import { hashPassword } from "better-auth/crypto";
 import { Prisma } from "@/generated/prisma/client";
+import { ambilSesi } from "@/lib/dal";
+import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
-import { buatSalt, hashKataSandi } from "@/lib/utils/password";
 import { skemaPatchUser } from "@/lib/scheme/api-user";
 import {
-  bacaIdDariParam,
+  bacaIdPenggunaDariParam,
   galatJsonRusak,
   galatValidasiZod,
   galatTidakDitemukan,
   galatKonflik,
   galatServer,
+  galatTidakTerautentikasi,
+  galatTerlarang,
 } from "@/lib/api/problem-details";
 
 type RouteContext = {
@@ -17,15 +21,22 @@ type RouteContext = {
 };
 
 /**
- * Operasi 3: GET Detail Pengguna Tunggal
- * Path: GET /api/v1/users/{id}
- * Menggunakan params Promise dan await; validasi ID berupa bilangan bulat positif.
+ * GET /api/v1/users/{id}
+ * Khusus ADMIN: mengambil detail satu pengguna (DTO minimal).
  */
 export async function GET(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
-  const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, pathname);
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "pengguna:lihat")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
+  const { id: rawId } = await context.params;
+  const validasiId = bacaIdPenggunaDariParam(rawId, pathname);
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
@@ -37,8 +48,9 @@ export async function GET(request: Request, context: RouteContext) {
       where: { id },
       select: {
         id: true,
-        uuid: true,
+        name: true,
         email: true,
+        role: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -51,24 +63,27 @@ export async function GET(request: Request, context: RouteContext) {
     return NextResponse.json(user, { status: 200 });
   } catch (error) {
     console.error(`GET /api/v1/users/${id} error:`, error);
-    return galatServer(
-      "Gagal mengambil detail data pengguna.",
-      pathname
-    );
+    return galatServer("Gagal mengambil detail data pengguna.", pathname);
   }
 }
 
 /**
- * Operasi 4: PATCH Pembaruan Parsial Pengguna
- * Path: PATCH /api/v1/users/{id}
- * Pembaruan parsial: menolak body kosong {} (minimal satu field).
- * Menangani Prisma P2025 sebagai 404 Not Found dan P2002 sebagai 409 Conflict.
+ * PATCH /api/v1/users/{id}
+ * Khusus ADMIN: pembaruan parsial data pengguna.
  */
 export async function PATCH(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
-  const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, pathname);
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "pengguna:kelola")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
+  const { id: rawId } = await context.params;
+  const validasiId = bacaIdPenggunaDariParam(rawId, pathname);
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
@@ -88,72 +103,87 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   const data: Prisma.UserUpdateInput = {};
-
+  if (hasilValidasi.data.name !== undefined) {
+    data.name = hasilValidasi.data.name.trim();
+  }
   if (hasilValidasi.data.email !== undefined) {
     data.email = hasilValidasi.data.email.trim().toLowerCase();
   }
 
-  if (hasilValidasi.data.kataSandi !== undefined) {
-    const salt = buatSalt();
-    data.salt = salt;
-    data.passwordHash = hashKataSandi(hasilValidasi.data.kataSandi, salt);
-  }
-
   try {
-    const userTerupdate = await prisma.user.update({
-      where: { id },
-      data,
-      select: {
-        id: true,
-        uuid: true,
-        email: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+    const userTerupdate = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+
+      if (hasilValidasi.data.kataSandi !== undefined) {
+        const passwordHash = await hashPassword(hasilValidasi.data.kataSandi);
+        await tx.account.updateMany({
+          where: { userId: id, providerId: "credential" },
+          data: { password: passwordHash },
+        });
+      }
+
+      return updated;
     });
 
     return NextResponse.json(userTerupdate, { status: 200 });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      // P2025: Record yang akan di-update tidak ditemukan
       if (error.code === "P2025") {
         return galatTidakDitemukan("Pengguna", id, pathname);
       }
-      // P2002: Pelanggaran constraint unique email
       if (error.code === "P2002") {
         return galatKonflik(
           "Alamat email sudah digunakan oleh akun lain.",
-          pathname
+          pathname,
         );
       }
     }
 
     console.error(`PATCH /api/v1/users/${id} error:`, error);
-    return galatServer(
-      "Gagal memperbarui data pengguna.",
-      pathname
-    );
+    return galatServer("Gagal memperbarui data pengguna.", pathname);
   }
 }
 
 /**
- * Operasi 5: DELETE Entitas Pengguna
- * Path: DELETE /api/v1/users/{id}
- * Memeriksa aturan onDelete: Restrict.
- * Jika pengguna memiliki sesi aktif -> konflik FK (P2003) menghasilkan 409 Conflict.
- * Jika pengguna tidak ada -> P2025 menghasilkan 404 Not Found.
- * Jika sukses (tanpa sesi) -> 204 No Content tanpa bodi.
+ * DELETE /api/v1/users/{id}
+ * Khusus ADMIN: menghapus pengguna (menolak penghapusan akun ADMIN sendiri).
  */
 export async function DELETE(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
-  const { id: rawId } = await context.params;
-  const validasiId = bacaIdDariParam(rawId, pathname);
 
+  const p = await ambilSesi();
+  if (!p) {
+    return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
+  }
+  if (!boleh(p, "pengguna:kelola")) {
+    return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
+  }
+
+  const { id: rawId } = await context.params;
+  const validasiId = bacaIdPenggunaDariParam(rawId, pathname);
   if (validasiId.errorResponse) {
     return validasiId.errorResponse;
   }
 
   const { id } = validasiId;
+
+  if (id === p.id) {
+    return galatKonflik(
+      "Admin tidak dapat menghapus akunnya sendiri melalui endpoint ini.",
+      pathname,
+    );
+  }
 
   try {
     await prisma.user.delete({
@@ -162,24 +192,14 @@ export async function DELETE(request: Request, context: RouteContext) {
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      // P2025: Record pengguna tidak ditemukan di database
-      if (error.code === "P2025") {
-        return galatTidakDitemukan("Pengguna", id, pathname);
-      }
-      // P2003: Pelanggaran constraint foreign key (onDelete: Restrict karena sesi aktif masih ada)
-      if (error.code === "P2003") {
-        return galatKonflik(
-          "Pengguna tidak dapat dihapus karena masih memiliki relasi data sesi aktif (aturan relasi onDelete: Restrict).",
-          pathname
-        );
-      }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return galatTidakDitemukan("Pengguna", id, pathname);
     }
 
     console.error(`DELETE /api/v1/users/${id} error:`, error);
-    return galatServer(
-      "Gagal menghapus data pengguna.",
-      pathname
-    );
+    return galatServer("Gagal menghapus data pengguna.", pathname);
   }
 }

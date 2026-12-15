@@ -1,10 +1,13 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionCookie } from "better-auth/cookies";
 
-// Pemeriksaan awal hanya memastikan cookie sesi tersedia.
-// Validasi sesi sebenarnya tetap dilakukan di Server Component atau Server Action.
-export function proxy(request: NextRequest) {
-  if (!request.cookies.has("sesi")) {
+/**
+ * Pengalihan optimistik: hanya memeriksa keberadaan cookie sesi Better Auth,
+ * BUKAN keabsahan sesi ataupun peran pengguna.
+ * Pengamanan sebenarnya ditegakkan di DAL (lib/dal.ts), Server Action, dan Route Handler.
+ */
+export async function proxy(request: NextRequest) {
+  if (!getSessionCookie(request)) {
     return NextResponse.redirect(new URL("/auth/login", request.url));
   }
 
@@ -12,5 +15,12 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/comments/:path*", "/rules/:path*", "/settings/:path*", "/video/:path*"],
+  matcher: [
+    "/",
+    "/comments/:path*",
+    "/rules/:path*",
+    "/settings/:path*",
+    "/video/:path*",
+    "/admin/:path*",
+  ],
 };

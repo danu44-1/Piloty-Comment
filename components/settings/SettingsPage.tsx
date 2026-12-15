@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 import type { AkunPublik } from "@/lib/data/account";
-import type { Sesi, InfoSesi } from "@/lib/scheme/session";
+import type { InfoSesi } from "@/lib/scheme/session";
+import type { Peran } from "@/lib/otorisasi";
 import type { StatusForm } from "@/lib/status-form";
 import {
   perbaruiEmail,
@@ -11,6 +12,15 @@ import {
   hapusAkunPengguna,
   akhiriSesiTertentuAction,
 } from "@/app/settings/actions";
+
+export type SesiAktifRingkas = {
+  sessionId: string;
+  userId: string;
+  name: string;
+  email: string;
+  peran: Peran;
+  kedaluwarsa: Date;
+};
 
 const awal: StatusForm = {};
 const inputClass =
@@ -22,7 +32,7 @@ export default function SettingsPage({
   daftarSesi,
 }: {
   akun: AkunPublik | null;
-  sesiAktif: Sesi;
+  sesiAktif: SesiAktifRingkas;
   daftarSesi: InfoSesi[];
 }) {
   const [statusEmail, aksiEmail, pendingEmail] = useActionState(perbaruiEmail, awal);
@@ -49,29 +59,35 @@ export default function SettingsPage({
   const galatSandi = statusSandi.galat;
   const galatHapus = statusHapus.galat;
 
-  const tglDibuat = akun?.createdAt ? new Date(akun.createdAt).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }) : "-";
+  const tglDibuat = akun?.createdAt
+    ? new Date(akun.createdAt).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "-";
 
-  const tglDiperbarui = akun?.updatedAt ? new Date(akun.updatedAt).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }) : "-";
+  const tglDiperbarui = akun?.updatedAt
+    ? new Date(akun.updatedAt).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "-";
 
-  const tglKedaluwarsa = sesiAktif.kedaluwarsa ? new Date(sesiAktif.kedaluwarsa).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }) : "-";
+  const tglKedaluwarsa = sesiAktif.kedaluwarsa
+    ? new Date(sesiAktif.kedaluwarsa).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "-";
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-7 p-5 sm:p-8">
@@ -80,17 +96,28 @@ export default function SettingsPage({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-red-600 to-rose-400 text-2xl font-bold text-white shadow-md shadow-red-100">
-              {akun?.email?.charAt(0).toUpperCase() || "P"}
+              {(akun?.name || akun?.email || "P").charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-slate-900">{akun?.email || sesiAktif.email}</h2>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 border border-emerald-200">
-                  Publisher Terverifikasi
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold text-slate-900">
+                  {akun?.name || sesiAktif.name}
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                    sesiAktif.peran === "ADMIN"
+                      ? "bg-red-50 text-red-700 border-red-200"
+                      : "bg-slate-100 text-slate-700 border-slate-200"
+                  }`}
+                >
+                  Peran: {sesiAktif.peran}
                 </span>
               </div>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {akun?.email || sesiAktif.email}
+              </p>
               <p className="mt-0.5 text-xs text-slate-400 font-mono">
-                UUID: {akun?.uuid || sesiAktif.uuid || "N/A"}
+                User ID: {akun?.id || sesiAktif.userId}
               </p>
             </div>
           </div>
@@ -104,7 +131,7 @@ export default function SettingsPage({
       </div>
 
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
-        {/* Form 1: Ubah Email (CRUD User - Update) */}
+        {/* Form 1: Ubah Email */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5 border-b border-slate-100 pb-4">
             <h3 className="font-bold text-slate-900">Ubah Alamat Email</h3>
@@ -173,12 +200,12 @@ export default function SettingsPage({
           </form>
         </section>
 
-        {/* Form 2: Ubah Kata Sandi (CRUD User - Update) */}
+        {/* Form 2: Ubah Kata Sandi */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5 border-b border-slate-100 pb-4">
             <h3 className="font-bold text-slate-900">Ubah Kata Sandi</h3>
             <p className="mt-1 text-xs text-slate-400">
-              Kata sandi di-hash menggunakan algoritma KDF <code className="font-mono text-red-600">scrypt</code> dengan salt acak 16 byte.
+              Dikelola oleh Better Auth menggunakan <code className="font-mono text-red-600">scrypt</code> bawaan dengan salt unik per pengguna.
             </p>
           </div>
 
@@ -213,7 +240,7 @@ export default function SettingsPage({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="kataSandiBaru" className="block text-xs font-semibold text-slate-700">
-                  Kata Sandi Baru (min. 8 karakter)
+                  Kata Sandi Baru (8–128 karakter)
                 </label>
                 <input
                   id="kataSandiBaru"
@@ -265,13 +292,13 @@ export default function SettingsPage({
         </section>
       </div>
 
-      {/* Sesi & Relasi Data: CRUD Session (Read, Update, Delete) */}
+      {/* Manajemen Sesi */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-5 flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
           <div>
-            <h3 className="font-bold text-slate-900">Manajemen Sesi Autentikasi (Entitas Session)</h3>
+            <h3 className="font-bold text-slate-900">Manajemen Sesi Autentikasi (Better Auth)</h3>
             <p className="mt-1 text-xs text-slate-400">
-              Mengelola relasi <code className="font-mono text-red-600">User 1 — * Session</code> pada PostgreSQL dengan token UUID acak CSPRNG.
+              Sesi tersimpan di tabel <code className="font-mono text-red-600">session</code> PostgreSQL dan dapat dicabut sewaktu-waktu.
             </p>
           </div>
           <button
@@ -279,7 +306,7 @@ export default function SettingsPage({
             disabled={pendingPerpanjang}
             className="self-start rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-60 sm:self-auto"
           >
-            {pendingPerpanjang ? "Memperbarui Sesi..." : "↻ Perpanjang Masa Aktif Sesi (+8 Jam)"}
+            {pendingPerpanjang ? "Memperbarui Sesi..." : "↻ Perpanjang Masa Aktif Sesi (+7 Hari)"}
           </button>
         </div>
 
@@ -292,8 +319,8 @@ export default function SettingsPage({
         <div className="mb-5 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
-              <span className="font-semibold text-slate-600">Sesi Aktif Saat Ini: </span>
-              <span className="font-mono text-slate-800">{sesiAktif.uuid || "Aktif"}</span>
+              <span className="font-semibold text-slate-600">ID Sesi Aktif: </span>
+              <span className="font-mono text-slate-800">{sesiAktif.sessionId}</span>
             </div>
             <div>
               <span className="font-semibold text-slate-600">Batas Kedaluwarsa: </span>
@@ -302,13 +329,11 @@ export default function SettingsPage({
           </div>
         </div>
 
-        {/* Tabel Relasi Sesi (Read & Delete Session) */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400">
-                <th className="pb-3 font-semibold">ID</th>
-                <th className="pb-3 font-semibold">UUID Sesi</th>
+                <th className="pb-3 font-semibold">ID Sesi</th>
                 <th className="pb-3 font-semibold">Waktu Dibuat</th>
                 <th className="pb-3 font-semibold">Kedaluwarsa</th>
                 <th className="pb-3 font-semibold">Status</th>
@@ -317,7 +342,7 @@ export default function SettingsPage({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {daftarSesi.map((s) => {
-                const adalahSesiSekarang = s.uuid === sesiAktif.uuid;
+                const adalahSesiSekarang = s.id === sesiAktif.sessionId;
                 const kedaluwarsaStr = new Date(s.expiresAt).toLocaleDateString("id-ID", {
                   day: "numeric",
                   month: "short",
@@ -334,8 +359,9 @@ export default function SettingsPage({
 
                 return (
                   <tr key={s.id} className="hover:bg-slate-50/60">
-                    <td className="py-3 font-mono font-medium text-slate-700">{s.id}</td>
-                    <td className="py-3 font-mono text-slate-500">{s.uuid.slice(0, 18)}...</td>
+                    <td className="py-3 font-mono font-medium text-slate-700">
+                      {s.id.slice(0, 18)}...
+                    </td>
                     <td className="py-3 text-slate-500">{dibuatStr}</td>
                     <td className="py-3 text-slate-500">{kedaluwarsaStr}</td>
                     <td className="py-3">
@@ -368,13 +394,12 @@ export default function SettingsPage({
         </div>
       </section>
 
-      {/* Zona Bahaya: Hapus Akun Pengguna (CRUD User - Delete via Transaksi Atomik) */}
+      {/* Zona Bahaya */}
       <section className="rounded-2xl border border-red-200 bg-red-50/40 p-6 shadow-sm">
         <div className="mb-4">
           <h3 className="font-bold text-red-900">Zona Bahaya: Hapus Akun Pengguna</h3>
           <p className="mt-1 text-xs text-red-700 leading-relaxed">
-            Menghapus akun Anda akan memicu penghapusan atomik dalam transaksi database PostgreSQL (<code className="font-mono font-semibold">$transaction</code>).
-            Seluruh data sesi terkait akan dibersihkan terlebih dahulu untuk memenuhi aturan integritas referensial <code className="font-mono font-semibold">onDelete: Restrict</code>.
+            Menghapus akun Anda akan menghapus akun, seluruh sesi aktif, kredensial, dan aturan moderasi milik Anda secara atomik dalam transaksi PostgreSQL.
           </p>
         </div>
 

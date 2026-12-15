@@ -40,6 +40,12 @@ export const skemaPostUser = z.preprocess(
     return raw;
   },
   z.object({
+    name: z
+      .string({ error: "Nama harus berupa teks." })
+      .trim()
+      .min(2, { error: "Nama minimal 2 karakter." })
+      .max(100, { error: "Nama maksimal 100 karakter." })
+      .optional(),
     email: z
       .string({ error: "Email wajib diisi." })
       .trim()
@@ -47,7 +53,8 @@ export const skemaPostUser = z.preprocess(
       .pipe(z.email({ error: "Format email tidak valid." })),
     kataSandi: z
       .string({ error: "Kata sandi wajib diisi." })
-      .min(8, { error: "Kata sandi minimal 8 karakter." }),
+      .min(8, { error: "Kata sandi minimal 8 karakter." })
+      .max(128, { error: "Kata sandi maksimal 128 karakter." }),
   }),
 );
 
@@ -70,6 +77,12 @@ export const skemaPatchUser = z.preprocess(
   },
   z
     .object({
+      name: z
+        .string({ error: "Nama harus berupa teks." })
+        .trim()
+        .min(2, { error: "Nama minimal 2 karakter." })
+        .max(100, { error: "Nama maksimal 100 karakter." })
+        .optional(),
       email: z
         .string({ error: "Email harus berupa teks." })
         .trim()
@@ -79,11 +92,19 @@ export const skemaPatchUser = z.preprocess(
       kataSandi: z
         .string({ error: "Kata sandi harus berupa teks." })
         .min(8, { error: "Kata sandi minimal 8 karakter." })
+        .max(128, { error: "Kata sandi maksimal 128 karakter." })
         .optional(),
     })
-    .refine((data) => data.email !== undefined || data.kataSandi !== undefined, {
-      error: "Minimal satu field (email atau kataSandi) harus disertakan untuk pembaruan.",
-    }),
+    .refine(
+      (data) =>
+        data.name !== undefined ||
+        data.email !== undefined ||
+        data.kataSandi !== undefined,
+      {
+        error:
+          "Minimal satu field (name, email, atau kataSandi) harus disertakan untuk pembaruan.",
+      },
+    ),
 );
 
 export type MasukanPatchUser = z.infer<typeof skemaPatchUser>;

@@ -25,7 +25,7 @@ export default function FormMasuk({ pesanAwal }: { pesanAwal?: string }) {
 					id="email"
 					name="email"
 					type="email"
-					autoComplete="username"
+					autoComplete="email"
 					required
 					defaultValue={status.nilai?.email ?? ""}
 					className={`${kelasKolom} ${galat?.email ? "border-red-400" : ""}`}

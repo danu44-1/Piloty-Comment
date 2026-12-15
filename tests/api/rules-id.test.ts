@@ -6,10 +6,12 @@ vi.mock("next/cache", () => ({
   cacheLife: vi.fn(),
   cacheTag: vi.fn(),
 }));
+vi.mock("@/lib/dal", () => ({ ambilSesi: vi.fn() }));
 
 import { revalidateTag } from "next/cache";
+import { ambilSesi } from "@/lib/dal";
 import { DELETE, GET, PATCH } from "@/app/api/v1/rules/[id]/route";
-import { prisma } from "@/lib/db/prisma";
+import { ADMIN, buatDataUji } from "../data-uji";
 
 const reqRule = (id: string, init?: RequestInit) =>
   new Request(`http://localhost/api/v1/rules/${id}`, init);
@@ -23,24 +25,17 @@ const jsonPatch = (body: unknown): RequestInit => ({
 let id = "";
 
 beforeEach(async () => {
-  await prisma.moderationRule.deleteMany();
-  const rule = await prisma.moderationRule.create({
-    data: {
-      code: "links",
-      title: "Suspicious links",
-      description: "Data uji sintetis tautan mencurigakan.",
-      category: "links",
-      enabled: true,
-    },
-  });
+  const rule = await buatDataUji();
   id = String(rule.id);
+  vi.mocked(ambilSesi).mockResolvedValue(ADMIN);
+  vi.mocked(revalidateTag).mockClear();
 });
 
 describe("/api/v1/rules/{id}", () => {
   it("GET 200 untuk aturan yang ada", async () => {
     const res = await GET(reqRule(id), ctx(id));
     expect(res.status).toBe(200);
-    expect((await res.json()).code).toBe("links");
+    expect((await res.json()).code).toBe("spam-uji-a");
   });
 
   it("GET 404 untuk aturan yang tidak ada", async () => {
@@ -50,12 +45,12 @@ describe("/api/v1/rules/{id}", () => {
 
   it("PATCH 200 memperbarui aturan dan membatalkan cache tag rules", async () => {
     const res = await PATCH(
-      reqRule(id, jsonPatch({ title: "Suspicious links (ketat)", enabled: false })),
+      reqRule(id, jsonPatch({ title: "Blokir Spam Ketat", enabled: false })),
       ctx(id),
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.title).toBe("Suspicious links (ketat)");
+    expect(body.title).toBe("Blokir Spam Ketat");
     expect(body.enabled).toBe(false);
     expect(revalidateTag).toHaveBeenCalledWith("rules", "max");
   });
