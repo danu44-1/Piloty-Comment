@@ -41,7 +41,7 @@
     "eslint-config-next": "^16.5.3",
     "prisma": "^7.10.1",
     "tailwindcss": "^4",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vite": "^8.4.2",
     "vite-tsconfig-paths": "^6.1.1",
