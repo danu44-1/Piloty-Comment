@@ -4,6 +4,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAPIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import {
+  catatGagalLogin,
+  periksaBatasLogin,
+  resetBatasLogin,
+} from "@/lib/rate-limit";
+import { catatPeristiwaKeamanan } from "@/lib/security-log";
 import { skemaMasuk } from "@/lib/scheme/login";
 import type { StatusForm } from "@/lib/status-form";
 
@@ -12,20 +18,47 @@ function nilaiTeks(formData: FormData, nama: string) {
   return typeof nilai === "string" ? nilai : "";
 }
 
+async function kunciBatasLogin(email: string): Promise<string> {
+  const hdrs = await headers();
+  const forwarded = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || hdrs.get("x-real-ip") || "lokal";
+  return `${email.trim().toLowerCase()}|${ip}`;
+}
+
 export async function masuk(
   _sebelumnya: StatusForm,
   formData: FormData,
 ): Promise<StatusForm> {
   const email = nilaiTeks(formData, "email");
+  const nilai = { email };
+  const kunci = await kunciBatasLogin(email);
+
+  const batas = periksaBatasLogin(kunci);
+  if (!batas.diizinkan) {
+    catatPeristiwaKeamanan("auth.login.rate_limited", {
+      rute: "/auth/login",
+      alasan: `melebihi batas percobaan (tunggu ${batas.sisaDetik} detik)`,
+      status: 429,
+    });
+    return {
+      pesan: `Terlalu banyak percobaan masuk gagal. Coba lagi dalam ${batas.sisaDetik} detik.`,
+      nilai,
+    };
+  }
+
   const hasil = skemaMasuk.safeParse({
     email,
     kataSandi: nilaiTeks(formData, "kataSandi"),
   });
 
-  const nilai = { email };
-
   // Pesan galat dibuat netral agar penyerang tidak dapat menebak email terdaftar
   if (!hasil.success) {
+    catatGagalLogin(kunci);
+    catatPeristiwaKeamanan("auth.login.failed", {
+      rute: "/auth/login",
+      alasan: "validasi-kredensial-gagal",
+      status: 401,
+    });
     return {
       pesan: "Email atau kata sandi salah.",
       nilai,
@@ -41,6 +74,12 @@ export async function masuk(
     });
   } catch (error) {
     if (isAPIError(error)) {
+      catatGagalLogin(kunci);
+      catatPeristiwaKeamanan("auth.login.failed", {
+        rute: "/auth/login",
+        alasan: "kredensial-tidak-cocok",
+        status: 401,
+      });
       return {
         pesan: "Email atau kata sandi salah.",
         nilai,
@@ -49,6 +88,7 @@ export async function masuk(
     throw error;
   }
 
+  resetBatasLogin(kunci);
   // redirect() di luar try agar NEXT_REDIRECT tidak tertangkap catch
   redirect("/rules");
 }

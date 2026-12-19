@@ -1,3 +1,15 @@
+/**
+ * Modul Otorisasi RBAC & Kepemilikan Objek AKTIF untuk Piloty Comment (v0.3).
+ *
+ * Prinsip:
+ * - Deny by default: seluruh izin wajib terdaftar pada tabel `IZIN`.
+ * - Least privilege: pengguna baru otomatis mendapat peran `MODERATOR`.
+ * - Object-level ownership (anti-IDOR): `cakupanRule()` membatasi kueri MODERATOR
+ *   hanya pada `ModerationRule` dengan `pemilikId === user.id`.
+ *
+ * Catatan: Untuk kompatibilitas historis Tugas 2 KKS (sec-0.2), referensi kebijakan
+ * lama tetap tersimpan di `lib/auth/rbac.ts` dan tidak digunakan pada runtime v0.3.
+ */
 export type Peran = "MODERATOR" | "ADMIN";
 
 export type Pengguna = {

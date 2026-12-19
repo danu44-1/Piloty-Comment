@@ -1,193 +1,190 @@
-# Piloty Comment (v0.2)
+# Piloty Comment (v0.3)
 
 > **Platform Web Moderasi Komentar Video YouTube Otomatis & Terpusat**  
-> *Pengembangan Terintegrasi: Praktikum Pengembangan Aplikasi Web, Keamanan Komputasi & Siber, dan Kriptografi.*
+> *Pengembangan Terintegrasi: Pengembangan Aplikasi Web (PAW), Keamanan Komputasi & Siber (KKS), dan Kriptografi.*
 
 ---
 
 ## 1. Konsep Produk
 
 **Nama Produk:** Piloty Comment  
-**Tujuan:** Menyediakan platform berbasis web (dashboard) bagi YouTuber dan Digital Publisher untuk mengelola, menyaring, dan memoderasi komentar secara otomatis guna menjaga kualitas dan keamanan interaksi di kanal mereka.
+**Tujuan:** Menyediakan platform berbasis web bagi YouTuber, Manajer Komunitas, dan Digital Publisher untuk mengelola, menyaring, dan memoderasi komentar secara terpusat dengan aturan moderasi berkepemilikan, antarmuka RESTful API terdokumentasi, serta kontrol akses dan keamanan berstandar industri.
 
 **Sasaran Pengguna:**
-* YouTuber & Content Creator
-* Manajer Komunitas & Moderator Kanal YouTube
-* Digital Media Publisher
-
-**Permasalahan yang Diselesaikan:**
-* Maraknya komentar spam, promosi penipuan (*scam*), tautan berbahaya (*phishing*), dan ujaran kebencian (*toxic/hate speech*).
-* Keterbatasan waktu kreator untuk memeriksa ribuan komentar audiens secara manual satu per satu.
-* Belum tersedianya sistem sentralisasi yang intuitif untuk menetapkan kata kunci terlarang dan aturan moderasi yang adaptif.
+* **Administrator Kanal (`ADMIN`):** Pemilik kanal/organisasi yang mengelola akun pengguna, peran akses, aturan moderasi bawaan sistem, serta seluruh aturan moderasi lintas moderator.
+* **Moderator Konten (`MODERATOR`):** Operator moderasi (peran bawaan pengguna baru) yang membuat, mengubah, dan menghapus aturan moderasi miliknya sendiri serta mengelola akun dan sesi pribadinya.
 
 ---
 
-## 2. Perkembangan Fitur dari v0.1 ke v0.2
+## 2. Perkembangan Fitur (`v0.1` ➔ `v0.2` ➔ `v0.3`)
 
-| Area Pengembangan | Versi Awal (Milestone 1 — v0.1) | Versi Saat Ini (Milestone 2 — v0.2) |
-| :--- | :--- | :--- |
-| **Arsitektur Aplikasi** | Prototipe UI sederhana berbasis *client-side state* (`page1.tsx`). | **Next.js App Router (Pekan 4)** dengan rute modular (`/`, `/video`, `/video/[id]`, `/comments`, `/rules`, `/settings`, `/auth/*`), penanganan batas error, loading, dan *not-found* dinamis. |
-| **Logika Server** | Belum ada logika server; murni manipulasi state di memori peramban. | **Server Actions (Pekan 5)** dengan arahan `"use server"` untuk pendaftaran, autentikasi, perpanjangan sesi, pembaruan profil, dan penghapusan akun. |
-| **Validasi Sisi Server** | Validasi dasar di sisi klien (HTML5 / JS). | **Validasi Kuat Zod (Pekan 5 & 6)** dengan penolakan masukan tidak sah di server, penanganan pesan galat per field (*field-level errors*), dan pemetaan kode unik Prisma `P2002`. |
-| **Pengelolaan Database** | Belum terhubung database (*mock data* lokal). | **PostgreSQL & Prisma ORM 7 (Pekan 6)** dengan adapter `@prisma/adapter-pg`, konfigurasi modern `prisma.config.ts`, migrasi skema terkelola, dan data *seeding* sintetis idempoten. |
-| **Operasi CRUD** | Hanya simulasi *in-memory* pada komentar lokal. | **CRUD Lengkap pada Kedua Entitas (`User` & `Session`) melalui Antarmuka Web**: Create, Read, Update, dan Delete dapat diakses langsung oleh pengguna melalui UI `/auth` dan `/settings`. |
-| **Integritas Relasi Data** | Belum ada relasi data persisten. | Relasi **1-to-Many (`User` 1 — * `Session`)** dengan *foreign key constraint* `onDelete: Restrict` dan penghapusan atomik dalam transaksi `prisma.$transaction`. |
-| **Keamanan Sesi & KDF** | Eksperimen kriptografi terpisah di Python. | **Integrasi KDF Standar Industri (`scrypt` + CSPRNG salt 16-byte)** di Next.js, serta cookie sesi dengan flag `HttpOnly`, `SameSite: Lax`, dan `Secure`. |
-| **Persistensi Antarmuka** | Data kembali ke default saat halaman di-*refresh*. | Seluruh perubahan profil dan sesi tersimpan di PostgreSQL; perubahan filter dan komentar terlindungi persistensi lokal. |
+| Area Pengembangan | Milestone 1 (`v0.1`) | Milestone 2 (`v0.2`) | Milestone 3 (`v0.3` — Saat Ini) |
+| :--- | :--- | :--- | :--- |
+| **Arsitektur & Data** | Prototipe UI *client-side state*. | Next.js App Router, Server Actions, validasi Zod, PostgreSQL + Prisma 7 (`User` & `Session`). | Tetap mempertahankan seluruh fitur `v0.2`, diperluas dengan entitas **`ModerationRule`** (berkepemilikan `pemilikId`), **Cache Components** (`"use cache"` + `cacheTag("rules")`), dan lapisan layanan bersama (`lib/layanan/rules.ts`). |
+| **RESTful API & Galat** | Belum ada. | Belum ada. | **12 endpoint REST** di `/api/v1` (`users`, `users/{id}`, `users/{id}/sessions`, `rules`, `rules/{id}`, `youtube/oembed`), format galat seragam **RFC 9457 Problem Details** (`application/problem+json`), dan validasi Zod `.strict()`. |
+| **Layanan Eksternal** | Belum ada. | Belum ada. | Integrasi **YouTube oEmbed API** (`lib/eksternal/youtube.ts`, `GET /api/v1/youtube/oembed`, `KartuYoutubeOembed.tsx`) dari sisi server (`server-only`) dengan allowlist `videoId` anti-SSRF, timeout 3 detik, indikator loading `<Suspense>`, dan fallback UI + `503`. |
+| **Dokumentasi API** | Belum ada. | Belum ada. | Spesifikasi **OpenAPI 3.1.0** di [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (valid `@redocly/cli lint`) beserta bundel interaktif Redoc di [`docs/api/index.html`](docs/api/index.html). |
+| **Autentikasi & RBAC** | Simulasi lokal / skrip Python. | Sesi kustom PostgreSQL + `scrypt`. | **`better-auth@1.7.30`** (sesi basis data 8 jam, `scrypt`, cookie `HttpOnly`/`SameSite=Lax`, `role` `input: false`), RBAC 2 peran (`MODERATOR` & `ADMIN`) di [`lib/otorisasi.ts`](lib/otorisasi.ts), DAL [`lib/dal.ts`](lib/dal.ts), panel `/admin/users`, dan kontrol kepemilikan anti-IDOR (`404`). |
+| **Keamanan (OWASP 2025)** | Risiko awal (`sec-0.1`). | Hardening VM/Docker & KDF/AEAD (`sec-0.2`). | Pemetaan **8 kategori OWASP Top 10:2025** di [`docs/keamanan.md`](docs/keamanan.md): security headers + `poweredByHeader: false`, proteksi CSRF berbasis `Origin`, rate limiter login (5/menit), log keamanan terstruktur JSON, `.github/dependabot.yml`, dan penambalan `next@16.5.3`. |
+| **Pengujian Otomatis** | Pengujian kriptografi dasar. | 10 skenario manual UI CRUD + uji KKS/Kriptografi. | **95 pengujian Vitest** (unit, API, Server Action, CSRF, RBAC, IDOR) + **14 pengujian E2E & keamanan Playwright** (Chromium) + **12 skenario KKS** — seluruhnya **lulus 100%**. |
 
 ---
 
-## 3. Desain Database & Relasi Entitas (Prisma ORM 7)
+## 3. Arsitektur Aplikasi & Alasan Desain RESTful API
 
-Aplikasi menggunakan database relasional **PostgreSQL** yang dikelola melalui **Prisma ORM 7.10.1**. Skema database memodelkan minimal dua entitas yang saling berelasi erat:
-
+### A. Arsitektur Berlapis
 ```text
-       ┌────────────────────────┐
-       │         User           │
-       ├────────────────────────┤
-       │ id (PK, Int)           │ 1
-       │ uuid (UNIQUE, String)  │
-       │ email (UNIQUE, String) │
-       │ salt (String)          │
-       │ passwordHash (String)  │
-       │ createdAt (DateTime)   │
-       │ updatedAt (DateTime)   │
-       └───────────┬────────────┘
-                   │
-                   │ 1 - to - Many
-                   │ onDelete: Restrict
-                   │ onUpdate: Cascade
-                   ▼
-       ┌────────────────────────┐
-       │        Session         │
-       ├────────────────────────┤
-       │ id (PK, Int)           │ *
-       │ uuid (UNIQUE, String)  │
-       │ userId (FK -> User.id) │
-       │ expiresAt (DateTime)   │
-       │ createdAt (DateTime)   │
-       └────────────────────────┘
+Peramban / Klien HTTP
+   │
+   ├── Halaman Next.js App Router (Server & Client Components)
+   │      ├── proxy.ts (pengalihan optimistik berbasis cookie sesi)
+   │      ├── lib/dal.ts (verifikasi sesi asli Better Auth + least privilege)
+   │      └── Server Actions ("use server": validasi Zod + izin + cakupan kepemilikan)
+   │
+   ├── RESTful API Route Handlers (/api/v1/*)
+   │      ├── lib/api/origin.ts (validasi Origin / Sec-Fetch-Site anti-CSRF)
+   │      ├── lib/dal.ts + lib/otorisasi.ts (401 / 403 / 404 anti-IDOR)
+   │      ├── lib/api/problem-details.ts (RFC 9457 application/problem+json)
+   │      └── lib/security-log.ts (log peristiwa keamanan JSON terstruktur)
+   │
+   ├── Lapisan Layanan Bersama (lib/layanan/rules.ts) ──► PostgreSQL (Prisma ORM 7)
+   └── Layanan Eksternal Server-Only (lib/eksternal/youtube.ts) ──► YouTube oEmbed API
 ```
 
-* **Entitas `User`:** Menyimpan kredensial publisher dengan proteksi *salt* unik dan derivasi hash password.
-* **Entitas `Session`:** Menyimpan token sesi aktif dengan pengenal acak aman (UUIDv4 CSPRNG) dan waktu kedaluwarsa.
-* **Aturan Relasi (`RESTRICT`):** Penghapusan langsung terhadap record `User` yang masih memiliki sesi aktif akan ditolak oleh PostgreSQL. Penghapusan akun wajib dilakukan melalui transaksi database atomik yang menghapus seluruh `Session` terlebih dahulu.
+### B. Alasan Desain API (Kriteria A1)
+1. **Penurunan Resource dari Kebutuhan Produk:**
+   * `/api/v1/rules` & `/api/v1/rules/{id}`: Mendukung fungsi utama produk dalam mengelola katalog aturan moderasi komentar secara persisten di PostgreSQL dengan isolasi kepemilikan per moderator.
+   * `/api/v1/users`, `/api/v1/users/{id}`, & `/api/v1/users/{id}/sessions`: Mendukung kebutuhan administrasi pengguna dan audit sesi aktif secara terstruktur oleh `ADMIN` tanpa pernah mengekspos kolom sensitif (`password`, `token`).
+   * `/api/v1/youtube/oembed`: Menyediakan pratinjau metadata video target moderasi secara *live* di halaman `/rules` tanpa memaparkan konfigurasi layanan eksternal ke klien.
+2. **Konvensi REST, Semantik HTTP, dan Versioning:** Resource menggunakan kata benda jamak huruf kecil di bawah prefiks versi `/api/v1`; pembuatan mengembalikan `201 Created` + header `Location`, penghapusan mengembalikan `204 No Content`, metode `PUT` tidak diekspor (`405`), dan pembaruan parsial menggunakan `PATCH`.
+3. **Standar Galat RFC 9457 (`application/problem+json`):** Seluruh respons kesalahan (`400`, `401`, `403`, `404`, `409`, `422`, `500`, `503`) memakai struktur seragam (`type`, `title`, `status`, `detail`, `instance`, `invalid-params`) sehingga klien hanya memerlukan satu penangan galat dan tidak ada stack trace/detail Prisma yang bocor.
+4. **Alasan Pemilihan Layanan Eksternal (YouTube oEmbed API):** Sangat relevan dengan domain moderasi video YouTube, gratis tanpa memerlukan API key berbayar, terdokumentasi resmi (`https://oembed.com/`), hanya mengirim ID video publik (tanpa PII pengguna), dipanggil khusus dari server (`server-only`) dengan validasi regex 11 karakter (anti-SSRF), batas waktu 3 detik (`AbortSignal.timeout`), validasi respons Zod, dan fallback UI (`KartuYoutubeOembed.tsx`) sehingga kegagalan jaringan tidak melumpuhkan halaman `/rules`.
+5. **Strategi Cache (Next.js 16 Cache Components):** `cacheComponents: true` aktif pada `next.config.ts`. Hanya template aturan bawaan non-PII (`pemilikId = null`) yang di-cache dengan `"use cache"`, `cacheLife("hours")`, dan `cacheTag("rules")`, lalu direvalidasi melalui `revalidateTag("rules", "max")` pada setiap mutasi. Data pengguna, sesi, dan aturan berkepemilikan tidak pernah masuk cache bersama.
+
+### C. Ringkasan Endpoint RESTful API (`/api/v1`)
+
+| Metode | Path | Akses & Izin | Kode Status |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/users` | `ADMIN` (`pengguna:lihat`) | `200`, `400`, `401`, `403`, `422`, `500` |
+| `POST` | `/api/v1/users` | `ADMIN` (`pengguna:kelola`) + Cek Origin | `201` (+`Location`), `400`, `401`, `403`, `409`, `422`, `500` |
+| `GET` | `/api/v1/users/{id}` | `ADMIN` (`pengguna:lihat`) | `200`, `400`, `401`, `403`, `404`, `500` |
+| `PATCH` | `/api/v1/users/{id}` | `ADMIN` (`pengguna:kelola`) + Cek Origin | `200`, `400`, `401`, `403`, `404`, `409`, `422`, `500` |
+| `DELETE` | `/api/v1/users/{id}` | `ADMIN` (`pengguna:kelola`) + Cek Origin | `204`, `400`, `401`, `403`, `404`, `409` *(self-delete)*, `500` |
+| `GET` | `/api/v1/users/{id}/sessions` | `ADMIN` (`pengguna:lihat`) | `200`, `400`, `401`, `403`, `404`, `500` |
+| `GET` | `/api/v1/rules` | `MODERATOR` *(milik sendiri)* / `ADMIN` *(semua)* | `200`, `400`, `401`, `403`, `422`, `500` |
+| `POST` | `/api/v1/rules` | `MODERATOR` / `ADMIN` (`rule:buat`) + Cek Origin | `201` (+`Location`), `400`, `401`, `403`, `409`, `422`, `500` |
+| `GET` | `/api/v1/rules/{id}` | Pemilik / `ADMIN` *(anti-IDOR `404`)* | `200`, `400`, `401`, `403`, `404`, `500` |
+| `PATCH` | `/api/v1/rules/{id}` | Pemilik / `ADMIN` *(anti-IDOR `404`)* + Cek Origin | `200`, `400`, `401`, `403`, `404`, `409`, `422`, `500` |
+| `DELETE` | `/api/v1/rules/{id}` | Pemilik / `ADMIN` *(anti-IDOR `404`)* + Cek Origin | `204`, `400`, `401`, `403`, `404`, `500` |
+| `GET` | `/api/v1/youtube/oembed` | Publik (validasi `videoId`, `Cache-Control: no-store`) | `200`, `422`, `503` |
+
+*Dokumentasi OpenAPI 3.1 lengkap:* [`docs/api/openapi.yaml`](docs/api/openapi.yaml) | *Pratinjau statis Redoc:* [`docs/api/index.html`](docs/api/index.html).  
+Untuk memvalidasi atau meninjau dokumentasi API secara lokal:
+```bash
+npx @redocly/cli lint docs/api/openapi.yaml
+npx @redocly/cli preview-docs docs/api/openapi.yaml
+```
 
 ---
 
-## 4. Matriks Operasi CRUD Lengkap melalui Antarmuka (UI)
+## 4. Desain Database & Relasi Entitas (PostgreSQL + Prisma ORM 7)
 
-Seluruh operasi CRUD pada kedua entitas dapat diakses dan diverifikasi melalui antarmuka pengguna:
-
-| Entitas | Operasi | Aksi / Rute Antarmuka | Server Action & Logika Database |
-| :--- | :---: | :--- | :--- |
-| **User** | **Create** | Form Pendaftaran di `/auth/signup` | `daftar` ➔ `prisma.user.create()` dengan salt acak dan hash `scrypt`. |
-| **User** | **Read** | Form Login di `/auth/login` & Halaman Profil `/settings` | `masuk` & `ambilAkun()` ➔ membaca data publik pengguna (`email`, `uuid`, `createdAt`). |
-| **User** | **Update** | Form "Ubah Alamat Email" & "Ubah Kata Sandi" di `/settings` | `perbaruiEmail` & `perbaruiKataSandi` ➔ validasi Zod + verifikasi password lama ➔ `prisma.user.update()`. |
-| **User** | **Delete** | Form "Zona Bahaya: Hapus Akun" di `/settings` | `hapusAkunPengguna` ➔ `prisma.$transaction` (menghapus seluruh sesi lalu menghapus akun). |
-| **Session** | **Create** | Proses Masuk di `/auth/login` | `buatSesi` ➔ `prisma.session.create()` (token UUIDv4 acak, kedaluwarsa 8 jam, cookie `HttpOnly`). |
-| **Session** | **Read** | Guard Rute (`wajibSesi`) & Tabel Sesi di `/settings` | `bacaSesi()` & `ambilDaftarSesi()` ➔ membaca sesi aktif dan seluruh relasi sesi pengguna. |
-| **Session** | **Update** | Tombol "↻ Perpanjang Masa Aktif Sesi" di `/settings` | `perpanjangSesiAction` ➔ `prisma.session.update()` memperpanjang `expiresAt` +8 jam dan update cookie. |
-| **Session** | **Delete** | Tombol "Keluar" di Header & Tombol "Akhiri" di tabel sesi `/settings` | `keluar` / `akhiriSesiTertentuAction` ➔ `prisma.session.deleteMany()` menghapus sesi dari database. |
+```text
+                 ┌──────────────────────────────────┐
+                 │               User               │
+                 ├──────────────────────────────────┤
+                 │ id (PK, String - Better Auth)    │
+                 │ name (String)                    │
+                 │ email (UNIQUE, String)           │
+                 │ emailVerified (Boolean)          │
+                 │ role (String?, default MODERATOR)│
+                 │ createdAt / updatedAt (DateTime) │
+                 └───┬────────────┬─────────────┬───┘
+                     │ 1:N        │ 1:N         │ 1:N (nullable)
+            Cascade  │   Cascade  │    Cascade  │
+                     ▼            ▼             ▼
+         ┌──────────────┐ ┌──────────────┐ ┌─────────────────────────┐
+         │   Session    │ │   Account    │ │     ModerationRule      │
+         ├──────────────┤ ├──────────────┤ ├─────────────────────────┤
+         │ id (PK, Str) │ │ id (PK, Str) │ │ id (PK, Int autoincrement)
+         │ token (UNQ)  │ │ providerId   │ │ code (UNIQUE, String)   │
+         │ expiresAt    │ │ password     │ │ title, description      │
+         │ userAgent    │ │ (scrypt hash)│ │ category, enabled       │
+         │ userId (FK)  │ │ userId (FK)  │ │ pemilikId (FK?, String) │
+         └──────────────┘ └──────────────┘ └─────────────────────────┘
+```
+*(Dilengkapi tabel `Verification` bawaan adapter Better Auth.)*
 
 ---
 
 ## 5. Teknologi yang Digunakan
 
-* **Kerangka Kerja Utama:** Next.js 16.3.6 (App Router dengan Server Actions & React Server Components)
-* **Pustaka UI & Reaktivitas:** React 19.2.8 (`useActionState`, `useMemo`, `useState`)
-* **Bahasa Pemrograman:** TypeScript 5.9.3 (Strict Type Checking)
-* **Database & ORM:** PostgreSQL dengan Prisma ORM 7.10.1 (`@prisma/client`, `@prisma/adapter-pg`, `prisma.config.ts`)
-* **Validasi Skema:** Zod 4.6.7 (Validasi bentuk masukan, sanitasi string, dan validasi semantik)
-* **Tata Letak & Gaya:** Tailwind CSS v4
-* **Autentikasi & Otorisasi (Modul 10):** `better-auth@1.7.30` (adaptor Prisma 7, sesi basis data, hash `scrypt` bawaan, RBAC `MODERATOR`/`ADMIN` dengan `input: false`, Data Access Layer `lib/dal.ts`, matriks akses `lib/otorisasi.ts`, dan proteksi anti-IDOR `pemilikId`)
-* **Kriptografi & Keamanan:** Better Auth `scrypt` & Node.js Crypto (`scryptSync`, `randomBytes`, `randomUUID`, `timingSafeEqual`) dan modul referensi Python (`crypto/core_crypto.py` PBKDF2-HMAC-SHA256).
+* **Kerangka Kerja:** Next.js `16.5.3` (App Router, Cache Components, Turbopack, Route Handlers, Server Actions)
+* **UI & Styling:** React `19.2.8`, TypeScript `5`, Tailwind CSS v4
+* **Database & ORM:** PostgreSQL + Prisma ORM `7.10.1` (`@prisma/adapter-pg`, `prisma.config.ts`)
+* **Autentikasi & Otorisasi:** `better-auth@1.7.30` (sesi basis data, `scrypt`), RBAC `lib/otorisasi.ts`, DAL `lib/dal.ts`
+* **Validasi & API Spec:** Zod `4.6.7`, RFC 9457 Problem Details, OpenAPI `3.1.0` (Redocly CLI)
+* **Pengujian Otomatis:** Vitest `5.1.2` (unit, API, Server Action), Playwright `1.66.1` (E2E & keamanan peramban)
+* **Kriptografi & Keamanan Lintas MK:** Modul Python `crypto/core_crypto.py` (PBKDF2-HMAC-SHA256) & `crypto/aead_crypto.py` (AES-256-GCM + AAD) pada [`KEPUTUSAN.md`](KEPUTUSAN.md), serta artefak pengerasan KKS pada [`security/`](security/).
 
 ---
 
-## 6. Petunjuk Menjalankan Aplikasi Web & Database
+## 6. Petunjuk Menjalankan Aplikasi & Pengujian
 
-### Prasyarat Sistem
-* Node.js v20.x atau lebih baru.
-* Database PostgreSQL lokal atau cloud (misal: Supabase / Neon / PostgreSQL Service lokal).
-* npm atau yarn.
+### Prasyarat
+* Node.js v20+ dan PostgreSQL (disarankan menyiapkan dua basis data: `piloty` untuk pengembangan dan `piloty_test` untuk pengujian otomatis).
 
-### Langkah-Langkah Menjalankan:
-
-1. **Clone repositori dan pasang dependensi:**
+### A. Menjalankan Aplikasi Lokal
+1. **Pasang dependensi:**
    ```bash
-   git clone https://github.com/danu44-1/Piloty-Comment.git
-   cd Piloty-Comment
-   npm install
+   npm ci
    ```
-
-2. **Konfigurasi Environment Variables:**
-   Salin berkas contoh konfigurasi:
-   ```bash
-   cp .env.example .env
-   ```
-   Buka berkas `.env` dan sesuaikan URL koneksi database PostgreSQL Anda:
-   ```env
-   DATABASE_URL="postgresql://postgres:password_anda@localhost:5432/piloty"
-   DEMO_EMAIL="demo@piloty.test"
-   DEMO_KATA_SANDI="DemoPassword123!"
-   ```
-
-3. **Inisialisasi Skema & Migrasi Database Prisma 7:**
-   Jalankan migrasi untuk membuat tabel `User` dan `Session` di PostgreSQL:
+2. **Konfigurasi environment variables:**
+   Salin [`.env.example`](.env.example) menjadi `.env` (dan `.env.test` dengan `DATABASE_URL` mengarah ke basis data uji `piloty_test`). Isi `BETTER_AUTH_SECRET` dengan string acak minimal 32 karakter dan `SEED_PASSWORD` dengan kata sandi uji sintetis (jangan pernah commit `.env` atau `.env.test`).
+3. **Migrasi skema & seeding data sintetis:**
    ```bash
    npm run db:migrate
-   ```
-   *(Atau jalankan `npm run db:generate` untuk meregenerasi Prisma Client ke direktori `generated/prisma`).*
-
-4. **Jalankan Seeding Data Sintetis:**
-   Masukkan akun demo sintetis dan relasi sesi awal ke database:
-   ```bash
    npm run db:seed
    ```
-   *Akun demo sintetis default:*  
-   * **Email:** `demo@piloty.test`  
-   * **Kata Sandi:** `DemoPassword123!`
-
-5. **Mulai Server Pengembangan:**
+   `prisma/seed.ts` secara idempoten membuat 3 akun sintetis (`admin@piloty.test` peran `ADMIN`, `moderator-a@piloty.test` peran `MODERATOR`, `moderator-b@piloty.test` peran `MODERATOR`) menggunakan `SEED_PASSWORD`, 4 aturan bawaan sistem (`pemilikId = null`), serta 2 aturan berkepemilikan untuk verifikasi anti-IDOR.
+4. **Jalankan server pengembangan atau produksi:**
    ```bash
    npm run dev
+   # atau mode produksi (untuk memverifikasi Cache Components & security headers)
+   npm run build
+   npm run start
    ```
-   Buka peramban web pada alamat `http://localhost:3000`.
 
-6. *(Opsional) Inspeksi Database Visual:*
-   Untuk membuka antarmuka visual tabel PostgreSQL, jalankan:
+### B. Menjalankan Pengujian Otomatis & Pemeriksaan Keamanan
+1. **Siapkan migrasi basis data uji (`.env.test`):**
    ```bash
-   npm run db:studio
+   npm run db:test
+   ```
+2. **Jalankan pengujian Vitest (Unit, API, Server Action, CSRF, RBAC, IDOR):**
+   ```bash
+   npm run test:run
+   ```
+   *Hasil terverifikasi:* **11 test files, 95/95 tests passed**.
+3. **Jalankan pengujian E2E & keamanan Playwright (Chromium):**
+   ```bash
+   npm run build
+   npm run test:e2e
+   ```
+   *Hasil terverifikasi:* **14/14 tests passed** (mencakup login 3 akun seed, alur inti, akses tanpa sesi, peran tidak sesuai, anti-IDOR, security headers, XSS escaping, CSRF Origin, dan rate limiter login).
+4. **Pemeriksaan kualitas kode, OpenAPI, KKS, dan audit dependensi:**
+   ```bash
+   npx tsc --noEmit
+   npm run lint
+   npx @redocly/cli lint docs/api/openapi.yaml
+   npx tsx tests/access_and_password_tests.ts
+   npm audit --omit=dev --audit-level=high
    ```
 
 ---
 
-## 7. Pengujian & Bukti Pengerjaan
+## 7. Dokumentasi Keamanan & Kriptografi
 
-Dokumentasi pengujian lengkap dapat dilihat pada berkas **[`docs/testing/skenario-pengujian-v0.2.md`](file:///c:/Users/dauser/Documents/Kepentingan_Kuliah_sems5/Project_PemWeb_Kriptografi_Keamanan/docs/testing/skenario-pengujian-v0.2.md)**:
-
-* **10 Skenario Pengujian Terverifikasi (Tingkat Kelulusan 100%):**
-  * Skenario 1–4: CRUD Entitas `User` (Create, Read, Update, Delete) via UI.
-  * Skenario 5–8: CRUD Entitas `Session` (Create, Read, Update, Delete) via UI.
-  * Skenario 9–10: Pengujian Relasi Data Multi-Sesi dan Integritas Foreign Key `RESTRICT` dengan Rollback Transaksi.
-* **Minimal 3 Bukti Penolakan Validasi Masukan Sisi Server:**
-  1. Penolakan format email tidak valid / string kosong (Zod validation per field).
-  2. Penolakan kata sandi < 8 karakter & ketidakcocokan konfirmasi (Zod `.refine()`).
-  3. Penolakan pendaftaran email duplikat melalui penanganan kode Prisma `P2002` (`hasil_P2002.png`).
-  4. Penolakan kata sandi lama yang salah saat memperbarui profil atau menghapus akun.
-* **Bukti Visual Tambahan:** Tersedia pada folder `docs/image/img_praktikum/week-6/` (tangkapan layar migrasi psql `RESTRICT`, eksekusi seed idempoten, dan pengujian rollback).
-
----
-
-## 8. Kriptografi dan Perlindungan Data
-
-### Kebutuhan & Implementasi Kriptografi
-
-| Data yang Dilindungi | Algoritma & Pustaka | Tujuan Keamanan | Implementasi di Produk |
-| :--- | :--- | :--- | :--- |
-| **Kata Sandi Akun Publisher** | KDF `scrypt` (Node.js) & PBKDF2-HMAC-SHA256 (Python) | Kerahasiaan (*Confidentiality*) & Mitigasi *Rainbow Table/Brute Force* | Kata sandi tidak pernah disimpan dalam *plaintext*. Di web, digunakan `node:crypto.scryptSync` dengan *salt* acak 16 byte (`randomBytes`) dan verifikasi waktu-konstan (`timingSafeEqual`). |
-| **Sesi Pengguna / Cookie** | Token Acak CSPRNG (UUIDv4) | Integritas (*Integrity*) & Pencegahan *Session Hijacking* | Token sesi dihasilkan via `node:crypto.randomUUID()`, disimpan di tabel `Session`, dan dikirim ke browser dengan atribut cookie `HttpOnly`, `SameSite: Lax`, dan `Secure`. |
-| **Integritas Penghapusan Akun** | Transaksi Atomik Database (`$transaction`) | Konsistensi & Integritas Relasional | Menghapus sesi terlebih dahulu sebelum menghapus akun untuk memenuhi aturan `RESTRICT`, membatalkan seluruh proses (*rollback*) jika salah satu langkah gagal. |
-
-Dokumentasi keamanan lengkap (Inventaris Aset, DFD, Threat Model STRIDE, dan Risk Register) tersedia di direktori **[`security/`](file:///c:/Users/dauser/Documents/Kepentingan_Kuliah_sems5/Project_PemWeb_Kriptografi_Keamanan/security/)**.
+* **Dokumentasi Keamanan Lengkap `v0.3` (Matriks Akses, 8 Kategori OWASP Top 10:2025, Analisis Temuan, Hasil Pengujian, Keterbatasan & Risiko Residual):** [`docs/keamanan.md`](docs/keamanan.md)
+* **Keputusan & Parameter Kriptografi (KDF PBKDF2-HMAC-SHA256 & AEAD AES-256-GCM):** [`KEPUTUSAN.md`](KEPUTUSAN.md)
+* **Artefak Keamanan Komputasi & Siber (Asset Inventory, DFD, STRIDE, Risk Register, Hardening, Trivy, SBOM):** [`security/`](security/)
+* **Dokumentasi Pengujian Milestone Sebelumnya (`v0.2`):** [`docs/testing/skenario-pengujian-v0.2.md`](docs/testing/skenario-pengujian-v0.2.md)

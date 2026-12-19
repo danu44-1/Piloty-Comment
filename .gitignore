@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/playwright/.auth/
+/playwright-report/
+/test-results/
 
 # access dummy files
 lib/types/access.ts

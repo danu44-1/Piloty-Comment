@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { ambilSesi } from "@/lib/dal";
 import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
+import { catatPeristiwaKeamanan } from "@/lib/security-log";
 
 export type StatusUbahPeran = {
   sukses?: boolean;
@@ -30,10 +31,20 @@ export async function ubahPeran(
 ): Promise<StatusUbahPeran> {
   const p = await ambilSesi();
   if (!p) {
+    catatPeristiwaKeamanan("access.unauthenticated", {
+      rute: "action:ubahPeran",
+      status: 401,
+    });
     return { pesan: "Silakan masuk terlebih dahulu." };
   }
 
   if (!boleh(p, "pengguna:ubah-peran")) {
+    catatPeristiwaKeamanan("access.forbidden", {
+      rute: "action:ubahPeran",
+      userId: p.id,
+      peran: p.peran,
+      status: 403,
+    });
     return { pesan: "Akses ditolak." };
   }
 
@@ -75,6 +86,15 @@ export async function ubahPeran(
   if (!diperbarui) {
     return { pesan: "Pengguna tidak ditemukan." };
   }
+
+  catatPeristiwaKeamanan("auth.role.changed", {
+    rute: "action:ubahPeran",
+    userId: p.id,
+    peran: p.peran,
+    targetId: userId,
+    alasan: `peran-diubah-ke-${role}`,
+    status: 200,
+  });
 
   revalidatePath("/admin/users");
   return {

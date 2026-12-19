@@ -3,32 +3,35 @@ info:
   title: Piloty Comment API
   version: 0.3.0
   description: >-
-    Spesifikasi REST API untuk Platform Moderasi Komentar Video YouTube Piloty
-    Comment. Menyediakan pengelolaan akun kreator (User), relasi sesi aktif
-    (Session), katalog aturan moderasi bersama (ModerationRule), serta konsumsi
-    layanan eksternal YouTube oEmbed API dengan kepatuhan format galat RFC 9457
-    Problem Details.
+    Spesifikasi RESTful API untuk Platform Moderasi Komentar Video YouTube
+    Piloty Comment (Milestone 3 / v0.3). Menyediakan pengelolaan akun pengguna
+    (khusus ADMIN), inspeksi sesi aktif, pengelolaan aturan moderasi
+    berkepemilikan (ModerationRule) dengan proteksi RBAC & anti-IDOR, serta
+    integrasi layanan eksternal YouTube oEmbed API. Seluruh galat mengikuti
+    standar RFC 9457 Problem Details (application/problem+json).
   license:
     name: MIT
     identifier: MIT
 servers:
   - url: /api/v1
-    description: Server Lokal Piloty Comment API
-security: []
+    description: Server Lokal Piloty Comment API (v1)
+security:
+  - sessionCookie: []
 paths:
   /users:
     get:
-      summary: Mengambil koleksi akun pengguna
+      summary: Mengambil koleksi akun pengguna (khusus ADMIN)
       description: >-
-        Mengambil daftar akun publik dengan dukungan paginasi dan filter
-        pencarian pada model User. Menghitung meta total secara konsisten
-        melalui transaksi baca basis data.
+        Mengambil daftar akun pengguna (DTO minimal tanpa kolom rahasia/password)
+        dengan paginasi dan filter pencarian. Memerlukan sesi aktif dengan izin
+        pengguna:lihat (ADMIN).
       operationId: getUsers
+      tags: [Users]
       parameters:
         - name: page
           in: query
           required: false
-          description: Nomor halaman data
+          description: "Nomor halaman data (alias: halaman)"
           schema:
             type: integer
             minimum: 1
@@ -36,7 +39,7 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Jumlah maksimal data per halaman (maksimal 50)
+          description: "Jumlah maksimal data per halaman (maksimal 50; alias: batas)"
           schema:
             type: integer
             minimum: 1
@@ -45,13 +48,13 @@ paths:
         - name: search
           in: query
           required: false
-          description: Filter pencarian parsial berbasis teks pada kolom email
+          description: "Filter pencarian parsial pada nama atau email (alias: q)"
           schema:
             type: string
         - name: email
           in: query
           required: false
-          description: Filter pencarian spesifik berbasis teks pada kolom email
+          description: Filter pencarian parsial pada kolom email
           schema:
             type: string
       responses:
@@ -62,29 +65,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserListResponse'
         '400':
-          description: Parameter kueri rusak atau sintaks encoding malformed
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
-          description: Parameter kueri tidak memenuhi ketentuan validasi Zod
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '500':
-          description: Kesalahan internal pada server basis data
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
     post:
-      summary: Membuat akun pengguna baru
+      summary: Membuat akun pengguna baru (khusus ADMIN)
       description: >-
-        Mendaftarkan entitas pengguna baru dengan kata sandi yang di-hash
-        menggunakan scrypt dan salt CSPRNG 16-byte. Menolak email duplikat.
+        Mendaftarkan akun pengguna baru melalui Better Auth scrypt hashing
+        dengan peran bawaan MODERATOR (prinsip least privilege). Dilindungi
+        pemeriksaan Origin (anti-CSRF), sesi, dan izin pengguna:kelola.
       operationId: createUser
+      tags: [Users]
       requestBody:
         required: true
         description: Data akun pengguna baru yang akan didaftarkan
@@ -97,54 +94,36 @@ paths:
           description: Pengguna berhasil dibuat
           headers:
             Location:
-              description: URI absolut/relatif resource pengguna yang baru dibuat
+              description: URI relatif resource pengguna yang baru dibuat
               schema:
                 type: string
-                example: /api/v1/users/1
+                example: /api/v1/users/550e8400-e29b-41d4-a716-446655440000
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '400':
-          description: Sintaks payload JSON rusak atau tidak dapat diuraikan
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
-          description: Konflik duplikasi email (Prisma P2002)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/Conflict'
         '422':
-          description: Isi payload tidak memenuhi validasi skema Zod
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
   /users/{id}:
     get:
-      summary: Mengambil detail akun pengguna tunggal
+      summary: Mengambil detail akun pengguna tunggal (khusus ADMIN)
       description: >-
-        Mengambil representasi publik data pengguna berdasarkan ID bilangan
-        bulat positif. Kolom rahasia seperti salt dan passwordHash selalu disanitasi.
+        Mengambil representasi publik (DTO minimal) data pengguna berdasarkan
+        ID string Better Auth. Kolom sensitif seperti password selalu disanitasi.
       operationId: getUserById
+      tags: [Users]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif pengguna
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/UserIdPath'
       responses:
         '200':
           description: Detail data pengguna berhasil ditemukan
@@ -153,41 +132,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '400':
-          description: Parameter ID bukan bilangan bulat positif
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Pengguna dengan ID tersebut tidak ditemukan
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
     patch:
-      summary: Memperbarui sebagian atribut akun pengguna
+      summary: Memperbarui sebagian atribut akun pengguna (khusus ADMIN)
       description: >-
-        Melakukan pembaruan parsial pada kolom email atau kata sandi. Menolak
-        bodi kosong dan menangani konflik email duplikat.
+        Melakukan pembaruan parsial pada kolom name, email, atau kataSandi.
+        Menolak bodi kosong, field tidak dikenal (strict), serta asal lintas
+        situs (CSRF).
       operationId: updateUserById
+      tags: [Users]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif pengguna
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/UserIdPath'
       requestBody:
         required: true
-        description: Atribut yang akan diperbarui (minimal satu field harus disertakan)
+        description: Minimal satu atribut pengguna yang akan diperbarui
         content:
           application/json:
             schema:
@@ -200,94 +166,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '400':
-          description: Parameter ID tidak valid atau sintaks JSON rusak
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Pengguna tidak ditemukan (Prisma P2025)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Konflik alamat email sudah digunakan oleh akun lain (Prisma P2002)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/Conflict'
         '422':
-          description: Bodi kosong atau nilai atribut tidak memenuhi validasi Zod
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
     delete:
-      summary: Menghapus akun pengguna
+      summary: Menghapus akun pengguna (khusus ADMIN)
       description: >-
-        Menghapus akun pengguna. Mengikuti aturan onDelete: Restrict pada
-        skema database; jika pengguna masih memiliki relasi sesi aktif, operasi
-        ditolak dengan kode 409 Conflict.
+        Menghapus akun pengguna beserta sesi, kredensial akun, dan aturan
+        moderasi terkait (onDelete: Cascade). Menolak penghapusan akun ADMIN
+        yang sedang aktif sendiri dengan kode 409 Conflict.
       operationId: deleteUserById
+      tags: [Users]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif pengguna
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/UserIdPath'
       responses:
         '204':
           description: Pengguna berhasil dihapus tanpa konten bodi balasan
         '400':
-          description: Parameter ID bukan bilangan bulat positif
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Pengguna tidak ditemukan (Prisma P2025)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Konflik relasi data sesi aktif (Prisma P2003 / onDelete: Restrict)'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/Conflict'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
   /users/{id}/sessions:
     get:
-      summary: Mengambil daftar sesi aktif milik pengguna
+      summary: Mengambil daftar sesi aktif milik pengguna (khusus ADMIN)
       description: >-
-        Mengambil koleksi seluruh entitas Session yang berelasi langsung dengan
-        ID pengguna melalui foreign key userId.
+        Mengambil koleksi entitas Session yang berelasi dengan pengguna target
+        melalui foreign key userId. Nilai token sesi tidak pernah dikembalikan
+        dalam respons (DTO minimal).
       operationId: getUserSessions
+      tags: [Users]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif pengguna induk
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/UserIdPath'
       responses:
         '200':
           description: Daftar sesi pengguna berhasil diambil
@@ -296,30 +223,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionListResponse'
         '400':
-          description: Parameter ID bukan bilangan bulat positif
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Pengguna induk dengan ID tersebut tidak ditemukan
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
   /rules:
     get:
-      summary: Mengambil daftar aturan moderasi komentar
+      summary: Mengambil daftar aturan moderasi dalam cakupan pengguna
       description: >-
-        Mengambil koleksi aturan moderasi yang tersimpan di PostgreSQL dengan
-        dukungan filter opsional berdasarkan kategori dan status aktif.
+        Mengambil koleksi aturan moderasi yang tersimpan di PostgreSQL sesuai
+        cakupan kepemilikan: MODERATOR hanya menerima aturan miliknya sendiri,
+        sedangkan ADMIN menerima seluruh aturan.
       operationId: getRules
+      tags: [ModerationRules]
       parameters:
         - name: category
           in: query
@@ -343,29 +264,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/ModerationRuleListResponse'
         '400':
-          description: Parameter kueri rusak atau sintaks encoding malformed
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
-          description: Parameter kueri tidak memenuhi validasi Zod
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
     post:
       summary: Menambahkan aturan moderasi baru
       description: >-
-        Membuat entitas ModerationRule baru di PostgreSQL dan menandai cache
-        tag "rules" sebagai basi melalui revalidateTag("rules", "max").
+        Membuat entitas ModerationRule baru di PostgreSQL dengan pemilikId yang
+        selalu berasal dari sesi server (tidak dapat diinjeksi dari klien),
+        dilindungi pemeriksaan Origin (anti-CSRF), dan membatalkan cache tag
+        "rules" melalui revalidateTag("rules", "max").
       operationId: createRule
+      tags: [ModerationRules]
       requestBody:
         required: true
         description: Payload aturan moderasi baru yang akan disimpan
@@ -387,43 +303,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/ModerationRuleResponse'
         '400':
-          description: Sintaks payload JSON rusak atau tidak dapat diuraikan
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
-          description: Konflik duplikasi kode aturan moderasi (Prisma P2002)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/Conflict'
         '422':
-          description: Payload tidak memenuhi validasi skema Zod
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
   /rules/{id}:
     get:
-      summary: Mengambil detail aturan moderasi tunggal
-      description: Mengambil detail satu entitas ModerationRule berdasarkan ID.
+      summary: Mengambil detail aturan moderasi tunggal (berkepemilikan)
+      description: >-
+        Mengambil detail satu entitas ModerationRule berdasarkan ID dalam
+        cakupan kepemilikan pengguna. Mengembalikan 404 baik bila aturan tidak
+        ada maupun milik pengguna lain (mencegah IDOR / existence oracle).
       operationId: getRuleById
+      tags: [ModerationRules]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif aturan moderasi
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/RuleIdPath'
       responses:
         '200':
           description: Detail aturan moderasi berhasil ditemukan
@@ -432,38 +333,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/ModerationRuleResponse'
         '400':
-          description: Parameter ID bukan bilangan bulat positif
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Aturan moderasi tidak ditemukan
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
     patch:
-      summary: Memperbarui sebagian atribut aturan moderasi
+      summary: Memperbarui sebagian atribut aturan moderasi (berkepemilikan)
       description: >-
-        Memperbarui sebagian atribut aturan moderasi (code, title, description,
-        category, atau enabled) dan membatalkan cache tag "rules".
+        Memperbarui sebagian atribut aturan moderasi dalam cakupan kepemilikan
+        pengguna, dilindungi pemeriksaan Origin (anti-CSRF), dan membatalkan
+        cache tag "rules". Mengembalikan 404 bila objek milik pengguna lain.
       operationId: updateRuleById
+      tags: [ModerationRules]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif aturan moderasi
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/RuleIdPath'
       requestBody:
         required: true
         description: Minimal satu atribut aturan yang ingin diperbarui
@@ -479,79 +367,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/ModerationRuleResponse'
         '400':
-          description: Parameter ID tidak valid atau sintaks JSON rusak
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Aturan moderasi tidak ditemukan (Prisma P2025)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Konflik duplikasi kode aturan (Prisma P2002)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/Conflict'
         '422':
-          description: Bodi kosong atau nilai field tidak valid
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
     delete:
-      summary: Menghapus aturan moderasi
+      summary: Menghapus aturan moderasi (berkepemilikan)
       description: >-
-        Menghapus entitas ModerationRule berdasarkan ID dan membatalkan cache
-        tag "rules".
+        Menghapus entitas ModerationRule berdasarkan ID dalam cakupan
+        kepemilikan pengguna, dilindungi pemeriksaan Origin (anti-CSRF), dan
+        membatalkan cache tag "rules". Mengembalikan 404 bila objek tidak ada
+        atau milik pengguna lain (anti-IDOR).
       operationId: deleteRuleById
+      tags: [ModerationRules]
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID bilangan bulat positif aturan moderasi
-          schema:
-            type: integer
-            minimum: 1
-            example: 1
+        - $ref: '#/components/parameters/RuleIdPath'
       responses:
         '204':
           description: Aturan moderasi berhasil dihapus tanpa konten bodi
         '400':
-          description: Parameter ID bukan bilangan bulat positif
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: Aturan moderasi tidak ditemukan (Prisma P2025)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/NotFound'
         '500':
-          description: Kesalahan internal server
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/InternalServerError'
   /youtube/oembed:
     get:
       summary: Mengambil metadata video publik dari YouTube oEmbed API
       description: >-
-        Mengonsumsi layanan eksternal YouTube oEmbed API dari server dengan
-        batas waktu 3 detik, validasi Zod, header Cache-Control: no-store, serta
-        fallback 503 Problem Details saat layanan eksternal gagal.
+        Endpoint publik yang mengonsumsi layanan eksternal YouTube oEmbed API
+        dari sisi server (server-only) dengan batas waktu 3 detik, validasi
+        allowlist videoId (mencegah SSRF), validasi respons Zod, header
+        Cache-Control: no-store, serta fallback 503 Problem Details saat
+        layanan eksternal gagal.
       operationId: getYoutubeOembed
+      tags: [ExternalServices]
+      security: []
       parameters:
         - name: videoId
           in: query
@@ -575,11 +439,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/YoutubeOembedResponse'
         '422':
-          description: Format parameter videoId tidak valid
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/ValidationError'
         '503':
           description: Layanan YouTube oEmbed tidak dapat dihubungi atau format berubah
           content:
@@ -587,39 +447,114 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: >-
+        Cookie sesi HttpOnly dan SameSite=Lax yang diterbitkan oleh Better Auth
+        saat pengguna masuk melalui /auth/login atau /api/auth/sign-in/email.
+  parameters:
+    UserIdPath:
+      name: id
+      in: path
+      required: true
+      description: Identifier unik pengguna berbentuk string alfanumerik (2-64 karakter)
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{2,64}$'
+        example: seed-mod-a
+    RuleIdPath:
+      name: id
+      in: path
+      required: true
+      description: ID bilangan bulat positif aturan moderasi
+      schema:
+        type: integer
+        minimum: 1
+        example: 1
+  responses:
+    BadRequest:
+      description: Parameter URL/ID tidak valid atau sintaks payload JSON rusak
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Unauthorized:
+      description: Pengguna belum terautentikasi atau sesi tidak sah/kedaluwarsa
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: Peran pengguna tidak memiliki izin atau asal permintaan (Origin) ditolak anti-CSRF
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Sumber daya tidak ditemukan atau berada di luar cakupan kepemilikan pengguna
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Conflict:
+      description: Konflik integritas data (duplikasi unik P2002 atau larangan menghapus akun ADMIN sendiri)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    ValidationError:
+      description: Data masukan tidak memenuhi skema validasi Zod (termasuk field asing ditolak strict)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    InternalServerError:
+      description: Kesalahan internal pada server tanpa membocorkan detail/stack trace
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
   schemas:
     UserResponse:
       type: object
       required:
         - id
-        - uuid
+        - name
         - email
+        - role
         - createdAt
         - updatedAt
       properties:
         id:
-          type: integer
-          example: 1
-          description: Identifier unik primer pengguna
-        uuid:
           type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
-          description: Pengenal publik aman berbentuk UUIDv4
+          example: seed-mod-a
+          description: Identifier unik primer pengguna (Better Auth string ID)
+        name:
+          type: string
+          example: Moderator A
+          description: Nama tampilan pengguna
         email:
           type: string
           format: email
-          example: demo@piloty.test
+          example: moderator-a@piloty.test
           description: Alamat email unik pengguna
+        role:
+          type: ['string', 'null']
+          enum: [MODERATOR, ADMIN, null]
+          example: MODERATOR
+          description: Peran akses RBAC pengguna
         createdAt:
           type: string
           format: date-time
-          example: '2026-11-27T08:00:00.000Z'
+          example: '2026-12-14T08:00:00.000Z'
           description: Waktu pendaftaran akun
         updatedAt:
           type: string
           format: date-time
-          example: '2026-11-27T08:00:00.000Z'
+          example: '2026-12-14T08:00:00.000Z'
           description: Waktu terakhir data akun diperbarui
     UserListResponse:
       type: object
@@ -656,19 +591,26 @@ components:
         total:
           type: integer
           minimum: 0
-          example: 42
+          example: 3
           description: Total seluruh data yang cocok dengan kueri
         totalPages:
           type: integer
           minimum: 1
-          example: 5
+          example: 1
           description: Total jumlah halaman yang tersedia
     CreateUserRequest:
       type: object
+      additionalProperties: false
       required:
         - email
         - kataSandi
       properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Kreator Baru
+          description: Nama tampilan opsional (default diambil dari bagian sebelum @)
         email:
           type: string
           format: email
@@ -677,12 +619,20 @@ components:
         kataSandi:
           type: string
           minLength: 8
+          maxLength: 128
           example: PasswordKuat123!
-          description: Kata sandi pengguna (minimal 8 karakter)
+          description: Kata sandi pengguna (8-128 karakter; mendukung alias password)
     UpdateUserRequest:
       type: object
+      additionalProperties: false
       description: Payload pembaruan parsial (minimal satu atribut disertakan)
       properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Kreator Diperbarui
+          description: Nama tampilan baru
         email:
           type: string
           format: email
@@ -691,40 +641,40 @@ components:
         kataSandi:
           type: string
           minLength: 8
+          maxLength: 128
           example: PasswordBaru123!
-          description: Kata sandi baru pengganti (minimal 8 karakter)
+          description: Kata sandi baru pengganti (8-128 karakter; mendukung alias password)
     SessionResponse:
       type: object
       required:
         - id
-        - uuid
         - userId
         - expiresAt
         - createdAt
+        - userAgent
       properties:
         id:
-          type: integer
-          example: 10
-          description: Identifier unik primer sesi
-        uuid:
           type: string
-          format: uuid
-          example: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
-          description: Token sesi unik CSPRNG
+          example: sesi-uji-1
+          description: Identifier unik primer sesi
         userId:
-          type: integer
-          example: 1
+          type: string
+          example: seed-mod-a
           description: Foreign key yang merujuk pada User.id
         expiresAt:
           type: string
           format: date-time
-          example: '2026-11-27T16:00:00.000Z'
+          example: '2026-12-18T16:00:00.000Z'
           description: Batas waktu kedaluwarsa masa aktif sesi
         createdAt:
           type: string
           format: date-time
-          example: '2026-11-27T08:00:00.000Z'
+          example: '2026-12-18T08:00:00.000Z'
           description: Waktu sesi diterbitkan
+        userAgent:
+          type: ['string', 'null']
+          example: Mozilla/5.0
+          description: Informasi peramban/agen klien sesi
     SessionListResponse:
       type: object
       required:
@@ -734,7 +684,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SessionResponse'
-          description: Daftar seluruh sesi aktif milik pengguna
+          description: Daftar seluruh sesi aktif milik pengguna (tanpa token rahasia)
     InvalidParam:
       type: object
       required:
@@ -793,6 +743,7 @@ components:
         - description
         - category
         - enabled
+        - pemilikId
         - createdAt
         - updatedAt
       properties:
@@ -821,6 +772,10 @@ components:
           type: boolean
           example: true
           description: Status aktif atau nonaktif aturan moderasi
+        pemilikId:
+          type: ['string', 'null']
+          example: seed-mod-a
+          description: ID pemilik aturan (null untuk aturan bawaan sistem yang hanya dapat dikelola ADMIN)
         createdAt:
           type: string
           format: date-time
@@ -838,9 +793,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ModerationRuleResponse'
-          description: Daftar seluruh aturan moderasi
+          description: Daftar aturan moderasi dalam cakupan kepemilikan pengguna
     CreateRuleRequest:
       type: object
+      additionalProperties: false
       required:
         - code
         - title
@@ -873,6 +829,7 @@ components:
           example: true
     UpdateRuleRequest:
       type: object
+      additionalProperties: false
       description: Payload pembaruan parsial aturan moderasi (minimal satu field)
       properties:
         code:
