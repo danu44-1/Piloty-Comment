@@ -5,6 +5,15 @@ import { prisma } from "@/lib/db/prisma";
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
+  session: {
+    expiresIn: 60 * 60 * 8, // 8 jam operasional moderasi
+    updateAge: 60 * 60, // perbarui masa aktif setiap 1 jam aktivitas
+  },
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 30,
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

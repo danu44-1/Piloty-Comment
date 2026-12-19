@@ -35,27 +35,30 @@ export const skemaPostUser = z.preprocess(
       if (obj.kataSandi === undefined && typeof obj.password === "string") {
         obj.kataSandi = obj.password;
       }
+      delete obj.password;
       return obj;
     }
     return raw;
   },
-  z.object({
-    name: z
-      .string({ error: "Nama harus berupa teks." })
-      .trim()
-      .min(2, { error: "Nama minimal 2 karakter." })
-      .max(100, { error: "Nama maksimal 100 karakter." })
-      .optional(),
-    email: z
-      .string({ error: "Email wajib diisi." })
-      .trim()
-      .min(1, { error: "Email wajib diisi." })
-      .pipe(z.email({ error: "Format email tidak valid." })),
-    kataSandi: z
-      .string({ error: "Kata sandi wajib diisi." })
-      .min(8, { error: "Kata sandi minimal 8 karakter." })
-      .max(128, { error: "Kata sandi maksimal 128 karakter." }),
-  }),
+  z
+    .object({
+      name: z
+        .string({ error: "Nama harus berupa teks." })
+        .trim()
+        .min(2, { error: "Nama minimal 2 karakter." })
+        .max(100, { error: "Nama maksimal 100 karakter." })
+        .optional(),
+      email: z
+        .string({ error: "Email wajib diisi." })
+        .trim()
+        .min(1, { error: "Email wajib diisi." })
+        .pipe(z.email({ error: "Format email tidak valid." })),
+      kataSandi: z
+        .string({ error: "Kata sandi wajib diisi." })
+        .min(8, { error: "Kata sandi minimal 8 karakter." })
+        .max(128, { error: "Kata sandi maksimal 128 karakter." }),
+    })
+    .strict(),
 );
 
 export type MasukanPostUser = z.infer<typeof skemaPostUser>;
@@ -71,6 +74,7 @@ export const skemaPatchUser = z.preprocess(
       if (obj.kataSandi === undefined && typeof obj.password === "string") {
         obj.kataSandi = obj.password;
       }
+      delete obj.password;
       return obj;
     }
     return raw;
@@ -95,6 +99,7 @@ export const skemaPatchUser = z.preprocess(
         .max(128, { error: "Kata sandi maksimal 128 karakter." })
         .optional(),
     })
+    .strict()
     .refine(
       (data) =>
         data.name !== undefined ||

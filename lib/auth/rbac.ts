@@ -1,11 +1,16 @@
 /**
- * Role-Based Access Control (RBAC) Module for Piloty Comment
+ * Role-Based Access Control (RBAC) Legacy Reference Module — Tugas 2 KKS (tag sec-0.2)
  *
- * Implements least privilege authorization adhering to NIST SP 800-162 / CIS Benchmark.
- * Roles:
- * - ADMIN: Channel owner, full administrative control.
- * - MODERATOR: Comment reviewer, operational control without access to rules or account settings.
- * - UNAUTHENTICATED: Guest visitor, restricted strictly to public authentication endpoints.
+ * CATATAN SINKRONISASI v0.3:
+ * - Modul otorisasi AKTIF pada runtime Piloty Comment v0.3 (Better Auth + kepemilikan objek)
+ *   berada pada `lib/otorisasi.ts` bersama Data Access Layer `lib/dal.ts`.
+ * - Berkas `lib/auth/rbac.ts` ini dipertahankan secara eksplisit sebagai referensi model kebijakan
+ *   historis Tugas 2 KKS (sec-0.2) agar skrip verifikasi `tests/access_and_password_tests.ts`
+ *   tetap dapat direproduksi tanpa regresi.
+ * - Perbedaan kebijakan antar-milestone: pada sec-0.2 (model single-channel), MODERATOR tidak
+ *   mengakses `/rules` dan `/settings`; pada v0.3 (multi-user dengan `pemilikId`), MODERATOR
+ *   dapat mengelola `ModerationRule` & pengaturan akun miliknya sendiri, sementara `/admin/users`
+ *   dan `/api/v1/users` tetap eksklusif untuk `ADMIN`.
  */
 
 export type UserRole = "ADMIN" | "MODERATOR" | "UNAUTHENTICATED";

@@ -5,6 +5,8 @@ import { ambilSesi } from "@/lib/dal";
 import { boleh } from "@/lib/otorisasi";
 import { buatRuleMilik, daftarRuleMilik } from "@/lib/layanan/rules";
 import { skemaPostRule, skemaRuleQuery } from "@/lib/scheme/api-rule";
+import { tolakAsalLain } from "@/lib/api/origin";
+import { catatPeristiwaKeamanan } from "@/lib/security-log";
 import {
   galatJsonRusak,
   galatKonflik,
@@ -34,9 +36,11 @@ export async function GET(request: Request) {
 
   const p = await ambilSesi();
   if (!p) {
+    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, status: 401 });
     return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
   }
   if (!boleh(p, "rule:lihat")) {
+    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, userId: p.id, peran: p.peran, status: 403 });
     return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
   }
 
@@ -68,11 +72,16 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const pathname = new URL(request.url).pathname;
 
+  const ditolakAsal = tolakAsalLain(request, pathname);
+  if (ditolakAsal) return ditolakAsal;
+
   const p = await ambilSesi();
   if (!p) {
+    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, status: 401 });
     return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
   }
   if (!boleh(p, "rule:buat")) {
+    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, userId: p.id, peran: p.peran, status: 403 });
     return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
   }
 

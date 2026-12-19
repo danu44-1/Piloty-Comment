@@ -31,7 +31,7 @@ export const skemaPostRule = z.object({
     error: `Kategori harus salah satu dari: ${KATEGORI_ATURAN.join(", ")}.`,
   }),
   enabled: z.boolean({ error: "Status enabled harus berupa boolean." }).default(true),
-});
+}).strict();
 
 export const skemaPatchRule = z
   .object({
@@ -63,6 +63,7 @@ export const skemaPatchRule = z
       .optional(),
     enabled: z.boolean({ error: "Status enabled harus berupa boolean." }).optional(),
   })
+  .strict()
   .refine(
     (data) =>
       data.code !== undefined ||
