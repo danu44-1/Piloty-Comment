@@ -1,0 +1,211 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: piloty-security-detection
+    folder: Piloty Security
+    interval: 1m
+    rules:
+      - uid: det-01-app-guessing
+        title: "DET-01: Password Guessing Login Aplikasi"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki-piloty
+            model:
+              expr: 'sum by (ip) (count_over_time({container="piloty-app"} | json | event=~"auth\\.login\\.(failed|rate_limited)" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 10
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        annotations:
+          summary: "Terdeteksi >10 kegagalan login aplikasi dari satu IP dalam 5 menit"
+          description: "Rule DET-01 (T1110.001/T1110.003, Risiko T-02). Jalankan triage sesuai PB-01."
+          playbook: "security/playbooks/PB-01-password-guessing.md"
+        labels:
+          severity: medium
+          rule: DET-01
+          risk: T-02
+
+      - uid: det-02-ssh-guessing
+        title: "DET-02: Password Guessing SSH"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki-piloty
+            model:
+              expr: 'sum by (src) (count_over_time({ident=~"sshd.*"} |~ "Invalid user|Failed password|Connection closed by authenticating user|Disconnected from authenticating user" | regexp "(?:from|user \\S+) (?P<src>[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+) port" [5m]))'
+              queryType: instant
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 10
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        annotations:
+          summary: "Terdeteksi >10 percobaan autentikasi SSH gagal dari satu IP dalam 5 menit"
+          description: "Rule DET-02 (T1110.001, Risiko T-02). Jalankan triage sesuai PB-01."
+          playbook: "security/playbooks/PB-01-password-guessing.md"
+        labels:
+          severity: high
+          rule: DET-02
+          risk: T-02
+
+      - uid: det-03-port-scanning
+        title: "DET-03: Port Scanning Jaringan (UFW BLOCK)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki-piloty
+            model:
+              expr: 'count by (src) (count by (src, dpt) (count_over_time({ident="kernel"} |= "UFW BLOCK" |= " SYN " | regexp "SRC=(?P<src>\\S+) .*DPT=(?P<dpt>\\d+)" [5m])))'
+              queryType: instant
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 8
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        annotations:
+          summary: "Terdeteksi pemindaian >8 port tujuan SYN unik (UFW BLOCK) dalam 5 menit"
+          description: "Rule DET-03 (T1046, Risiko T-04/T-06). Ditala ke paket SYN dan ambang >8 menyesuaikan ufw limit-burst 10. Jalankan triage sesuai PB-02."
+          playbook: "security/playbooks/PB-02-port-scanning.md"
+        labels:
+          severity: medium
+          rule: DET-03
+          risk: T-06
+
+      - uid: det-04-admin-403
+        title: "DET-04: Akses Tidak Sah Berulang ke Rute Admin"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: loki-piloty
+            model:
+              expr: 'sum by (ip) (count_over_time({container="piloty-app"} | json | event="access.forbidden" | rute=~"(/admin.*|/api/v1/users.*)" [10m]))'
+              queryType: instant
+              refId: A
+          - refId: C
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 3
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        annotations:
+          summary: "Terdeteksi >3 penolakan 403 Forbidden pada rute admin dalam 10 menit"
+          description: "Rule DET-04 (T1078/T1548, Risiko T-01). Jalankan triage sesuai PB-03."
+          playbook: "security/playbooks/PB-03-unauthorized-admin-access.md"
+        labels:
+          severity: high
+          rule: DET-04
+          risk: T-01

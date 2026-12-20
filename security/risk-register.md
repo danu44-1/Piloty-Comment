@@ -1,52 +1,55 @@
-# Registri Risiko (Risk Register) & Status Kontrol Keamanan
+# Registri Risiko (Risk Register) & Analisis Sebelum–Sesudah (`sec-0.3`)
 
-**Milestone:** `sec-0.2` (Tugas 2 Keamanan Komputasi dan Siber)  
-**Produk:** Piloty Comment  
-**Prinsip Desain:** *Defense-in-Depth*, *Least Privilege*, *CIS Benchmark*, *NIST SP 800-190*
+**Milestone:** `sec-0.3` (Tugas 3 Keamanan Komputasi dan Siber — Bagian A & Bagian B)  
+**Tanggal Pembaruan:** 2026-12-20  
+**Produk:** Piloty Comment (`v0.3` — Next.js 16, Better Auth, Prisma 7, PostgreSQL 17, Caddy 2.9, Alloy/Loki/Grafana)  
+**Prinsip Desain:** *Defense-in-Depth*, *Default Deny*, *Least Privilege*, *NIST SP 800-190*, *NIST SP 800-61r3 (CSF 2.0)*, *UU PDP (UU 27/2022 & PP 33/2026)*
 
-Berdasarkan *Threat Model* STRIDE, berikut adalah penilaian Likelihood (Kemungkinan) dan Impact (Dampak) untuk memilih risiko prioritas dan pelacakan status implementasi kontrolnya.
+Dokumen ini melacak seluruh 10 ancaman STRIDE (`T-01`–`T-10`) dari Tugas 1 (`sec-0.1`), kontrol hardening Tugas 2 (`sec-0.2`), serta **analisis perbandingan sebelum–sesudah Tugas 3 (`sec-0.3`)** yang menjawab secara eksplisit risiko mana yang turun, risiko mana yang tersisa (*residual risk*), dan alasannya.
 
 ---
 
-## 1. Penilaian Risiko Keseluruhan
+## 1. Penilaian Risiko Awal (*Inherent Risk* — `sec-0.1`)
 
-| ID Threat | Kategori STRIDE | Likelihood | Impact | Level Risiko | Deskripsi Risiko |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **T-01** | Spoofing / Elevation | Medium | High | **High** | Session Hijacking & Bypass Otorisasi Sesi pengguna. |
+| ID Threat | Kategori STRIDE | Likelihood | Impact | Level Awal | Deskripsi Risiko |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| **T-01** | Spoofing / Elevation | Medium | High | **High** | Session Hijacking & Bypass Otorisasi Sesi/Admin. |
 | **T-02** | Spoofing | High | High | **Critical** | Brute Force Login pada form web auth & daemon SSH server. |
-| **T-03** | Elevation of Privilege | Medium | High | **High** | Kontainer escape atau penyalahgunaan hak akses root di OS/kontainer. |
-| **T-04** | Tampering / MitM | Low | Medium | Low | Intersepsi paket komunikasi YouTube API / traffic jaringan. |
-| **T-05** | Repudiation | Low | Medium | Low | Modifikasi log audit aksi moderasi. |
-| **T-06** | Information Disclosure | Medium | High | **High** | DB Credential Breach & kebocoran basis data kata sandi. |
-| **T-07** | Information Disclosure | High | High | **Critical** | Secrets & API Token Leakage di frontend / image layer Docker. |
-| **T-08** | Denial of Service | Medium | Medium | Medium | DDoS / Flood pada endpoint otentikasi. |
-| **T-09** | Denial of Service | Low | Low | Low | Sabotase internal penonaktifan aturan filter komentar. |
+| **T-03** | Elevation of Privilege | Medium | High | **High** | Kontainer escape, bypass reverse proxy, atau penyalahgunaan hak akses root di OS/kontainer. |
+| **T-04** | Tampering / MitM | Low | Medium | **Low** | Intersepsi paket jaringan, *TLS stripping*, atau pemindaian layanan terbuka. |
+| **T-05** | Repudiation | Low | Medium | **Low** | Penghapusan/modifikasi log audit atau ketiadaan jejak forensik aksi moderasi & admin. |
+| **T-06** | Information Disclosure | Medium | High | **High** | Eksposur jaringan PostgreSQL, DB credential breach, atau kebocoran data pengguna/backup. |
+| **T-07** | Information Disclosure | High | High | **Critical** | Kebocoran Secrets/API Token di riwayat Git, `.env`, atau layer image Docker. |
+| **T-08** | Denial of Service | Medium | Medium | **Medium** | Flood/DDoS pada endpoint autentikasi atau gangguan ketersediaan layanan. |
+| **T-09** | Denial of Service | Low | Low | **Low** | Sabotase/penonaktifan aturan filter komentar (`ModerationRule`) atau hilangnya data operasional. |
 | **T-10** | Tampering / XSS | High | High | **Critical** | Stored XSS melalui konten payload komentar audiens YouTube. |
 
 ---
 
-## 2. Status Kontrol Keamanan Milestone sec-0.2
+## 2. Analisis Perbandingan Sebelum–Sesudah Tugas 3 (`sec-0.2` → `sec-0.3`) (Kriteria C4 — 20 Poin)
 
-Berikut adalah pemetaan implementasi kontrol teknis pada rilis `sec-0.2` terhadap register risiko:
+Tabel berikut membandingkan kondisi **sebelum kontrol Tugas 3** (`scan-before.txt`, arsitektur 1-jaringan tanpa TLS, superuser `postgres`, fallback password di Compose, tanpa backup/deteksi/IR) dengan kondisi **sesudah kontrol `sec-0.3`** serta menguraikan **risiko yang turun**, **risiko tersisa (*residual risk*)**, dan **alasannya**:
 
-| ID Threat | Kontrol Keamanan (Mitigasi) | Mekanisme & Bukti Teknis | Status (`sec-0.2`) |
-| :---: | :--- | :--- | :---: |
-| **T-01** | **RBAC & Secure Cookies** | Matriks peran (`ADMIN`, `MODERATOR`, `UNAUTHENTICATED`). Cookie bertanda `HttpOnly`, `SameSite: "lax"`, `Secure`. Uji akses 6 positif & 6 negatif seimbang 50:50 pada [`security/access-tests.md`](./access-tests.md). | **TERVERIFIKASI** |
-| **T-02** | **SSH Key-Only & Hardening PAM** | OpenSSH drop-in config `00-hardening.conf`: `PasswordAuthentication no`, `PermitRootLogin no`, `MaxAuthTries 3`. Diuji via `sshd -T` pada [`security/hardening-notes.md`](./hardening-notes.md). | **TERVERIFIKASI** |
-| **T-03** | **Non-Root & Cap Drop ALL** | Kontainer berjalan sebagai `user: "1001:1001"`, `cap_drop: ALL` (`CapEff: 0`), `security_opt: no-new-privileges:true`, dan `read_only: true` pada [`compose.yaml`](../compose.yaml). | **TERVERIFIKASI** |
-| **T-06** | **Slow Hash & DB Network Isolation** | Kata sandi menggunakan `scryptSync` (keylen 64 bytes) + salt CSPRNG 16 bytes. Port database PostgreSQL `5432` tidak dipublikasikan ke host (`compose.yaml` tanpa `ports:`). | **TERVERIFIKASI** |
-| **T-07** | **Secret Isolation & Minimal Layers** | Multi-stage Dockerfile (`node:22-alpine` standalone). `.dockerignore` memblokir `.env`. Izin berkas `.env` di VM diset `640` milik `deploy:app`. | **TERVERIFIKASI** |
-| **T-10** | **Input Sanitization & Pure Text** | React merender komentar sebagai pure string tanpa `dangerouslySetInnerHTML`. Validasi skema Zod ketat pada setiap masukan form. | **TERVERIFIKASI** |
+| ID | Level Awal → Akhir (`sec-0.3`) | Kondisi Sebelum (`sec-0.2` / Baseline) | Kontrol Baru & Bukti Uji (`sec-0.3`) | Risiko Tersisa (*Residual Risk*) & Alasannya |
+| :---: | :---: | :--- | :--- | :--- |
+| **T-01** | **High → Low** *(Turun)* | RBAC & cookie `HttpOnly`/`SameSite=Lax` ada di aplikasi, tetapi trafik lab masih HTTP polos tanpa reverse proxy TLS & belum ada deteksi akses admin ilegal (`403`). | 1. **TLS 1.2/1.3 + HSTS** (`max-age=63072000; includeSubDomains`) via Caddy (`security/tls-check.txt`) mencegah penyadapan cookie sesi.<br>2. **Deteksi `DET-04`** (akses `403` ke `/admin/*` & `/api/v1/users*`) + **`PB-03`** + logging `access.forbidden` di `/admin/users`. | **Risiko tersisa (Low):** Belum tersedia autentikasi multifaktor (**MFA/TOTP**) bagi `ADMIN`/`MODERATOR`, sehingga kredensial yang bocor lewat phishing masih dapat masuk dari satu faktor. *Rencana:* implementasi MFA Better Auth pada Final Project. |
+| **T-02** | **Critical → Low** *(Turun Signifikan)* | Hardening SSH key-only & rate limiter 5/menit sudah ada, namun port SSH belum dibatasi subnet lewat `ufw`, log login gagal belum mencatat `ip`/hash akun/`auth.login.success`, dan belum ada deteksi alerting. | 1. **`ufw` membatasi SSH (`22/tcp`) khusus Host-Only `192.168.204.0/24`** (`security/scan-after.txt`, `firewall-rules.md`).<br>2. **Logging JSON UTC lengkap** (`ip`, `account` hash SHA-256, `auth.login.success`) + **`DET-01` & `DET-02` Firing** (`alerts-analysis.md`) + **`PB-01`**. | **Risiko tersisa (Low):** Serangan *low-and-slow* di bawah ambang 10 percobaan/5m dari banyak IP terdistribusi (botnet) tetap dapat lolos dari aturan berbasis threshold tunggal, serta rate-limiter in-memory tidak berbagi state bila skala multi-instance. |
+| **T-03** | **High → Low** *(Turun)* | Non-root `1001:1001`, `read_only: true`, `cap_drop: ALL` sudah aktif, namun `app` masih menerbitkan `ports:` dan berbagi satu jaringan dengan `db`. | 1. **Segmentasi 3 zona Compose** (`frontend`, `backend` `internal: true`, `monitoring`); `app` **tanpa `ports:`** (`compose.yaml`, uji negatif `nc` ke `3000` *timed out* di `scan-after.txt`).<br>2. `piloty-proxy` tidak berada di jaringan `backend` sehingga kompromi proxy tidak menjangkau DB langsung. | **Risiko tersisa (Low):** Kerentanan *zero-day* pada kernel host Linux atau container runtime tetap mungkin terjadi walau *attack surface* sudah dipersempit; dimitigasi dengan patch otomatis (`unattended-upgrades`) dan isolasi jaringan. |
+| **T-04** | **Low → Very Low** *(Turun)* | Pada baseline (`scan-before.txt`), port `3000` & `5432` terbuka tanpa enkripsi dan tanpa firewall; belum ada pengujian TLS 1.0/1.1. | 1. **Caddy TLS 1.2/1.3 only**: uji negatif `openssl s_client` membuktikan **TLS 1.0 & TLS 1.1 ditolak** (`tlsv1 alert protocol version`), HTTP redirect `308` ke HTTPS, dan HSTS aktif (`tls-check.txt`).<br>2. **`DET-03`** mendeteksi pemindaian port (`UFW BLOCK` > 20 DPT unik) + **`PB-02`**. | **Risiko tersisa (Very Low):** Di lingkungan lab dipakai sertifikat internal CA (`tls internal`) sehingga kunjungan pertama sebelum CA diimpor/sebelum HSTS tersimpan tidak otomatis dipercaya klien publik. Di produksi wajib memakai ACME (Let's Encrypt) dengan pembaruan otomatis. |
+| **T-05** | **Low → Very Low** *(Turun)* | Log aplikasi hanya tertulis lokal ke stdout tanpa pengumpulan terpusat dan tanpa verifikasi sinkronisasi waktu NTP. | 1. **Logging terpusat `journald (ro) → Alloy → Loki → Grafana`** dengan NTP aktif (`timedatectl`: `synchronized: yes`, timestamp UTC) (`alerts-analysis.md`).<br>2. **Loki tanpa port publik** (`nc` ke `3100` *timed out*) dan **prosedur bukti RFC 3227 + `sha256sum`** (`ir-plan.md`, `tabletop-report.md`). | **Risiko tersisa (Very Low):** Di lingkungan lab, Loki dan Alloy masih berada pada VM yang sama dengan aplikasi; bila penyerang memperoleh akses `root` di VM, volume lokal Loki dapat disentuh. Di produksi log harus dikirim *off-host* (remote Loki/SIEM). |
+| **T-06** | **High → Low** *(Turun Signifikan)* | Pada baseline (`scan-before.txt`), port `5432` terbuka ke luar, aplikasi terhubung sebagai superuser `postgres`, dan belum ada backup terenkripsi maupun uji restore. | 1. **Port `5432` tertutup total** (`scan-after.txt`: `filtered` & `nc` *timed out*) + jaringan `backend` **`internal: true`**.<br>2. **Role PostgreSQL `app_runtime`** terbukti menolak `DROP TABLE` & `CREATE TABLE` (`data-classification.md`).<br>3. **Backup 3-2-1 terenkripsi asimetris `age`** (private key hanya di laptop) + **uji restore berhasil dalam 3,79 detik** dengan 100% kecocokan baris (`backup-restore.md`). | **Risiko tersisa (Low):** PostgreSQL komunitas belum memakai TDE (*Transparent Data Encryption*) dan disk VM tidak memakai LUKS penuh, sehingga bila file disk VM dicuri secara fisik saat mati, data mentah masih dapat dibaca (namun seluruh arsip backup *offsite* telah terenkripsi `age`). |
+| **T-07** | **Critical → Low** *(Turun Signifikan)* | `compose.yaml` (`sec-0.2`) memiliki fallback kata sandi DB (`Januari04.`) dan `app` memakai `.env` via `env_file`; belum pernah dipindai `gitleaks`. | 1. **Seluruh secrets dipindah ke `/etc/piloty/secrets/`** (`chmod 600` per UID kontainer) via Docker Compose `secrets:` + `docker-entrypoint.sh` (`secrets.md`).<br>2. **Password dirotasi penuh** dengan CSPRNG baru; **`gitleaks git` pada 31 commit bersih (`0 leaks`)** (`gitleaks.json`).<br>3. *Redaction* di `lib/security-log.ts` mencegah password/token/email mentah masuk log. | **Risiko tersisa (Low):** Nilai fallback lama `sec-0.2` secara historis pernah muncul di commit lama `728f1bd` (meski tidak terdeteksi `gitleaks` dan sudah tidak dipakai/dirotasi pada VM baru). Risiko dimitigasi penuh oleh rotasi kredensial & pre-commit hook `gitleaks`. |
+| **T-08** | **Medium → Low** *(Turun)* | Rate limiter login in-memory ada, tetapi belum ada firewall *default deny*, pemantauan lonjakan request, maupun rencana keberlangsungan layanan (BCP/RTO/RPO). | 1. **`ufw` default deny** membuang trafik ke port tak perlu; **Better Auth rate limit + app rate limit** aktif.<br>2. **`DET-01` & `DET-03`** mendeteksi banjir login/port scan.<br>3. **`bcp.md` & `backup-restore.md`** menetapkan RTO 4 jam / RPO 24 jam yang teruji. | **Risiko tersisa (Medium/Low):** Serangan DDoS volumetrik lapisan jaringan/L7 dari internet publik tidak dapat ditahan oleh 1 VM lab saja; di produksi memerlukan proteksi hulu (CDN/WAF seperti Cloudflare) dan rate limiter terdistribusi (Redis). |
+| **T-09** | **Low → Very Low** *(Turun)* | Anti-IDOR `cakupanRule` mencegah moderator mengubah aturan orang lain, tetapi bila akun sendiri dibajak, tidak ada backup/restore teruji atau playbook pemulihan. | 1. **Backup harian terenkripsi + uji restore 3,79 detik** (`backup-restore.md`).<br>2. **Playbook `PB-01`/`PB-03` + perbaikan `tabletop-report.md`** (logging status backup `logger -t piloty-backup` ke Loki agar kegagalan backup tidak terlewat 3 hari). | **Risiko tersisa (Very Low):** Perubahan `ModerationRule` yang terjadi antara jadwal backup 02.00 WIB hingga saat insiden tetap berpotensi hilang hingga 24 jam sesuai batas **RPO 24 jam** yang disepakati pada `bcp.md`. |
+| **T-10** | **Critical → Low** *(Dipertahankan & Diperkuat)* | Rendering React pure text + validasi Zod ketat + CSP pada `next.config.ts` (`sec-0.2`/`v0.3`). | Tetap terverifikasi aktif dan disajikan secara penuh lewat **HTTPS TLS 1.2/1.3 + HSTS + CSP** pada respons `piloty.test` (`security/tls-check.txt`). | **Risiko tersisa (Low):** Kebijakan `script-src 'self' 'unsafe-inline'` masih diperlukan sementara untuk hidrasi Next.js tanpa nonce dinamis; pada produksi disarankan migrasi ke CSP berbasis *nonce* per permintaan. |
 
 ---
 
-## 3. Hasil Audit dan Pemindaian Kerentanan
+## 3. Ringkasan Peta Kontrol & Bukti (`sec-0.1` → `sec-0.2` → `sec-0.3`)
 
-1. **Audit Lynis:**
-   - *Baseline Index (`lynis-before.txt`):* **61 / 100**
-   - *Final Hardened Index (`lynis-after.txt`):* **74 / 100** ($\ge 70$, Memenuhi Ketentuan).
-2. **Pemindaian Kerentanan Kontainer (Trivy):**
-   - *Baseline Scan (`image-scan-before.txt`):* 2 Critical, 6 High.
-   - *Final Hardened Scan (`image-scan-after.txt`):* **0 Critical, 0 High** (Bebas kerentanan kritis).
-3. **Software Bill of Materials (SBOM):**
-   - Berkas [`security/sbom.cdx.json`](./sbom.cdx.json) dalam format standar OWASP CycloneDX v1.5 JSON.
+| Kategori Evaluasi | Bukti Teknis `sec-0.2` (Tetap Berlaku) | Bukti Teknis Baru `sec-0.3` (Tugas 3) | Status |
+| :--- | :--- | :--- | :---: |
+| **Hardening OS & Kontainer** | Lynis `61 → 74/100`, Trivy `0 Critical / 0 High`, SBOM `sbom.cdx.json`, `00-hardening.conf` | Dipertahankan di Ubuntu 26.04 LTS (`pilotycom`) + non-root `1001:1001`, `read_only: true`, `cap_drop: ALL` | **TERVERIFIKASI** |
+| **Keamanan Jaringan & TLS (Bagian A)** | Port `5432` lokal tanpa `ports:` | `firewall-rules.md`, `scan-before.txt`, `scan-after.txt` (hanya `22/80/443/3001`, `3000`/`5432`/`3100` tertutup), `tls-check.txt` (TLS 1.2/1.3 only, HSTS) | **TERVERIFIKASI** |
+| **Keamanan Data, Secrets, & Backup (Bagian A)** | `scrypt` & RBAC (`access-tests.md`) | `data-classification.md` (UU PDP + `app_runtime` *least privilege*), `secrets.md` + `gitleaks.json` (`0 leaks`), `backup-restore.md` (`age` 3-2-1 + restore **3,79 detik**) | **TERVERIFIKASI** |
+| **Logging, Deteksi, & Respons Insiden (Bagian B)** | Log JSON dasar lokal | `monitoring/config.alloy`, `security/detection/DET-01..04.yml`, `simulate-*.sh`, `alerts-analysis.md` (TP/FP & tuning), `ir-plan.md`, `playbooks/PB-01..03.md`, `bcp.md`, `tabletop-report.md` (evaluasi RTO/RPO & 4 perbaikan `ID.IM`) | **TERVERIFIKASI** |

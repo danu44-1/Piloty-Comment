@@ -6,7 +6,7 @@ import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
 import { skemaPatchUser } from "@/lib/scheme/api-user";
 import { tolakAsalLain } from "@/lib/api/origin";
-import { catatPeristiwaKeamanan } from "@/lib/security-log";
+import { catatPeristiwaKeamanan, ekstrakIpKlien } from "@/lib/security-log";
 import {
   bacaIdPenggunaDariParam,
   galatJsonRusak,
@@ -29,11 +29,14 @@ type RouteContext = {
 export async function GET(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
 
+  const ip = ekstrakIpKlien(request.headers);
   const p = await ambilSesi();
   if (!p) {
+    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, ip, status: 401 });
     return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
   }
   if (!boleh(p, "pengguna:lihat")) {
+    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, ip, userId: p.id, peran: p.peran, status: 403 });
     return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
   }
 
@@ -79,13 +82,14 @@ export async function PATCH(request: Request, context: RouteContext) {
   const ditolakAsal = tolakAsalLain(request, pathname);
   if (ditolakAsal) return ditolakAsal;
 
+  const ip = ekstrakIpKlien(request.headers);
   const p = await ambilSesi();
   if (!p) {
-    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, status: 401 });
+    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, ip, status: 401 });
     return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
   }
   if (!boleh(p, "pengguna:kelola")) {
-    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, userId: p.id, peran: p.peran, status: 403 });
+    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, ip, userId: p.id, peran: p.peran, status: 403 });
     return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
   }
 
@@ -172,13 +176,14 @@ export async function DELETE(request: Request, context: RouteContext) {
   const ditolakAsal = tolakAsalLain(request, pathname);
   if (ditolakAsal) return ditolakAsal;
 
+  const ip = ekstrakIpKlien(request.headers);
   const p = await ambilSesi();
   if (!p) {
-    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, status: 401 });
+    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, ip, status: 401 });
     return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
   }
   if (!boleh(p, "pengguna:kelola")) {
-    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, userId: p.id, peran: p.peran, status: 403 });
+    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, ip, userId: p.id, peran: p.peran, status: 403 });
     return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
   }
 

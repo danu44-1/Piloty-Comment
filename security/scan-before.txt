@@ -1,0 +1,35 @@
+﻿# Port Scan Baseline (Sebelum Firewall ufw & Segmentasi Docker Compose)
+# Tanggal       : 2026-12-20T12:57:01Z (UTC)
+# Versi Rilis   : sec-0.3 (Baseline pra-kontrol jaringan)
+# Target VM     : 192.168.204.128 (pilotycom, Ubuntu 26.04 LTS, Host-Only VMnet1)
+# Sumber Scan   : Laptop Host (WSL2 Ubuntu -> VMnet1)
+# Risiko Terkait: T-02, T-04, T-06
+# Perintah 1    : nmap -sT -p- 192.168.204.128
+# Perintah 2    : nmap -sT -sV -p 22,3000,5432 192.168.204.128
+# ==============================================================================
+
+=== Perintah 1: nmap -sT -p- 192.168.204.128 ===
+Starting Nmap 7.98 ( https://nmap.org ) at 2026-12-20 19:56 +0700
+Nmap scan report for 192.168.204.128
+Host is up (0.0013s latency).
+Not shown: 65532 closed tcp ports (conn-refused)
+PORT     STATE SERVICE
+22/tcp   open  ssh
+3000/tcp open  ppp
+5432/tcp open  postgresql
+
+Nmap done: 1 IP address (1 host up) scanned in 12.11 seconds
+
+=== Perintah 2: nmap -sT -sV -p 22,3000,5432 192.168.204.128 ===
+Starting Nmap 7.98 ( https://nmap.org ) at 2026-12-20 19:56 +0700
+Nmap scan report for 192.168.204.128
+Host is up (0.0019s latency).
+
+PORT     STATE SERVICE    VERSION
+22/tcp   open  ssh        OpenSSH 10.2p1 Ubuntu 2ubuntu3.8 (Ubuntu Linux; protocol 2.0)
+3000/tcp open  http       SimpleHTTPServer 0.6 (Python 3.14.4)
+5432/tcp open  postgresql PostgreSQL DB 9.6.0 or later
+Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel
+
+Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
+Nmap done: 1 IP address (1 host up) scanned in 7.14 seconds

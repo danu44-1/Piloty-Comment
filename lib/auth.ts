@@ -3,8 +3,19 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/db/prisma";
 
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      "http://localhost:3000",
+      "https://piloty.test",
+      process.env.BETTER_AUTH_URL,
+    ].filter((v): v is string => Boolean(v)),
+  ),
+);
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
+  trustedOrigins,
   session: {
     expiresIn: 60 * 60 * 8, // 8 jam operasional moderasi
     updateAge: 60 * 60, // perbarui masa aktif setiap 1 jam aktivitas

@@ -1,0 +1,46 @@
+# security/detection/DET-04-admin-unauthorized.yml
+title: Percobaan Akses Tidak Sah Berulang ke Rute Administratif (403 Forbidden)
+id: DET-04
+status: production
+date: 2026-12-20
+release: sec-0.3
+author: Pengelola Produk Piloty Comment
+logsource:
+  product: piloty-comment
+  service: piloty-app
+  collector: grafana-alloy-journald
+detection:
+  selection:
+    container: piloty-app
+    kategori: security
+    event: access.forbidden
+    rute_regex: "(/admin.*|/api/v1/users.*)"
+  condition: "selection | count() by ip > 3"
+  timeframe: 10m
+  logql: |
+    sum by (ip) (
+      count_over_time({container="piloty-app"} | json | event="access.forbidden" | rute=~"(/admin.*|/api/v1/users.*)" [10m])
+    )
+  threshold: "> 3"
+  evaluation_interval: 1m
+  pending_period: 1m
+level: high
+rationale: >
+  Rute /admin/* dan /api/v1/users* hanya diperuntukkan bagi peran ADMIN. Seorang MODERATOR yang
+  tidak sengaja mengeklik tautan lama biasanya hanya memicu 1 kali respons 403. Lebih dari 3 kali
+  penolakan akses administratif dalam 10 menit dari satu IP mengindikasikan upaya privilege
+  escalation, probing endpoint admin, atau akun moderator yang telah diambil alih.
+falsepositives:
+  - Moderator yang salah klik bookmark /admin/users berkali-kali (biasanya <= 2 kali)
+  - Pengujian RBAC otomatis terhadap endpoint admin
+tuning_notes: >
+  Ambang > 3 dalam 10 menit dengan pending period 1m menoleransi 1-2 salah klik tidak sengaja
+  namun tetap segera menangkap enumerasi rute admin.
+tags:
+  - attack.privilege-escalation
+  - attack.t1078
+  - attack.t1548
+related_risk:
+  - T-01
+  - T-05
+playbook: security/playbooks/PB-03-unauthorized-admin-access.md

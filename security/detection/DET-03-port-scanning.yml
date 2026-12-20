@@ -1,0 +1,51 @@
+# security/detection/DET-03-port-scanning.yml
+title: Pemindaian Port Jaringan (Port Scanning) pada Host VM
+id: DET-03
+status: production
+date: 2026-12-20
+release: sec-0.3
+author: Pengelola Produk Piloty Comment
+logsource:
+  product: ubuntu-26.04-lts
+  service: kernel-ufw
+  collector: grafana-alloy-journald
+detection:
+  selection:
+    ident: kernel
+    contains:
+      - "UFW BLOCK"
+      - " SYN "
+  condition: "selection | count(distinct dpt) by src > 8"
+  timeframe: 5m
+  logql: |
+    count by (src) (
+      count by (src, dpt) (
+        count_over_time({ident="kernel"} |= "UFW BLOCK" |= " SYN " | regexp "SRC=(?P<src>\\S+) .*DPT=(?P<dpt>\\d+)" [5m])
+      )
+    )
+  threshold: "> 8"
+  evaluation_interval: 1m
+  pending_period: 1m
+level: medium
+rationale: >
+  Lalu lintas normal pada subnet Host-Only hanya menghubungi port 22, 80, 443, dan 3001.
+  Pada konfigurasi awal (> 20), uji simulasi menemukan dua masalah nyata: (1) paket ACK RST
+  terlambat dari CDN eksternal (ens33) masuk UFW BLOCK dan berpotensi menjadi false positive;
+  (2) ufw logging medium menerapkan kernel rate-limit (limit-burst 10) sehingga scan cepat 40 port
+  hanya mencetak 10 baris DPT unik (false negative pada ambang > 20). Setelah tuning dengan filter
+  paket SYN baru (' SYN ') dan ambang > 8 DPT unik dalam 5 menit, noise CDN hilang dan port scan
+  tertangkap akurat.
+falsepositives:
+  - Pemindaian keamanan terjadwal oleh pengelola (verifikasi nmap sebelum rilis)
+  - Layanan discovery otomatis (mDNS/NetBIOS) yang terblokir firewall (biasanya hanya 1-3 port)
+tuning_notes: >
+  Ditala dari (> 20 tanpa filter flag TCP) menjadi (> 8 dengan filter ' SYN ') berdasarkan bukti
+  log Loki (lihat security/alerts-analysis.md): menghilangkan FP paket ACK RST dari CDN serta
+  menghilangkan FN akibat ufw logging medium limit-burst 10.
+tags:
+  - attack.discovery
+  - attack.t1046
+related_risk:
+  - T-04
+  - T-06
+playbook: security/playbooks/PB-02-port-scanning.md
