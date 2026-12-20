@@ -9,7 +9,11 @@ import {
   periksaBatasLogin,
   resetBatasLogin,
 } from "@/lib/rate-limit";
-import { catatPeristiwaKeamanan } from "@/lib/security-log";
+import {
+  catatPeristiwaKeamanan,
+  ekstrakIpKlien,
+  samarkanAkun,
+} from "@/lib/security-log";
 import { skemaMasuk } from "@/lib/scheme/login";
 import type { StatusForm } from "@/lib/status-form";
 
@@ -18,11 +22,18 @@ function nilaiTeks(formData: FormData, nama: string) {
   return typeof nilai === "string" ? nilai : "";
 }
 
-async function kunciBatasLogin(email: string): Promise<string> {
+async function konteksLogin(email: string): Promise<{
+  ip: string;
+  kunci: string;
+  account?: string;
+}> {
   const hdrs = await headers();
-  const forwarded = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || hdrs.get("x-real-ip") || "lokal";
-  return `${email.trim().toLowerCase()}|${ip}`;
+  const ip = ekstrakIpKlien(hdrs);
+  return {
+    ip,
+    kunci: `${email.trim().toLowerCase()}|${ip}`,
+    account: samarkanAkun(email),
+  };
 }
 
 export async function masuk(
@@ -31,12 +42,14 @@ export async function masuk(
 ): Promise<StatusForm> {
   const email = nilaiTeks(formData, "email");
   const nilai = { email };
-  const kunci = await kunciBatasLogin(email);
+  const { ip, kunci, account } = await konteksLogin(email);
 
   const batas = periksaBatasLogin(kunci);
   if (!batas.diizinkan) {
     catatPeristiwaKeamanan("auth.login.rate_limited", {
       rute: "/auth/login",
+      ip,
+      account,
       alasan: `melebihi batas percobaan (tunggu ${batas.sisaDetik} detik)`,
       status: 429,
     });
@@ -56,6 +69,8 @@ export async function masuk(
     catatGagalLogin(kunci);
     catatPeristiwaKeamanan("auth.login.failed", {
       rute: "/auth/login",
+      ip,
+      account,
       alasan: "validasi-kredensial-gagal",
       status: 401,
     });
@@ -77,6 +92,8 @@ export async function masuk(
       catatGagalLogin(kunci);
       catatPeristiwaKeamanan("auth.login.failed", {
         rute: "/auth/login",
+        ip,
+        account,
         alasan: "kredensial-tidak-cocok",
         status: 401,
       });
@@ -89,6 +106,12 @@ export async function masuk(
   }
 
   resetBatasLogin(kunci);
+  catatPeristiwaKeamanan("auth.login.success", {
+    rute: "/auth/login",
+    ip,
+    account,
+    status: 200,
+  });
   // redirect() di luar try agar NEXT_REDIRECT tidak tertangkap catch
   redirect("/rules");
 }

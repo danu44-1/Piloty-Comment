@@ -12,7 +12,7 @@ RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 # ==============================================================================
 # Tahap 2: Builder
@@ -25,8 +25,8 @@ COPY . .
 
 # Generate Prisma client and compile Next.js standalone
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npx prisma generate
-RUN npm run build
+RUN DATABASE_URL="postgresql://placeholder@localhost:5432/piloty" npx prisma generate
+RUN DATABASE_URL="postgresql://placeholder@localhost:5432/piloty" BETTER_AUTH_SECRET="build-time-placeholder-value-not-used-at-runtime" npm run build
 
 # ==============================================================================
 # Tahap 3: Runner (Image Akhir Produksi Minimal)
@@ -44,14 +44,16 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs
 
-# Salin aset publik dan berkas hasil build standalone dengan kepemilikan non-root
+# Salin aset publik, skrip entrypoint pembaca secrets, dan berkas hasil build standalone
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --chmod=755 docker-entrypoint.sh ./docker-entrypoint.sh
 
 # Beralih ke pengguna non-root
 USER nextjs
 
 EXPOSE 3000
 
+ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["node", "server.js"]

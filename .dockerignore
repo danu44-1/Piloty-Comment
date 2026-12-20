@@ -15,4 +15,9 @@ crypto/
 docs/
 tests/
 security/
+monitoring/
 *.log
+*.age
+*.key
+backup-key.txt
+root.crt

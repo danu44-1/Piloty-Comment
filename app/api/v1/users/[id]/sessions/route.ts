@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ambilSesi } from "@/lib/dal";
 import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
+import { catatPeristiwaKeamanan, ekstrakIpKlien } from "@/lib/security-log";
 import {
   bacaIdPenggunaDariParam,
   galatTidakDitemukan,
@@ -20,12 +21,15 @@ type RouteContext = {
  */
 export async function GET(request: Request, context: RouteContext) {
   const pathname = new URL(request.url).pathname;
+  const ip = ekstrakIpKlien(request.headers);
 
   const p = await ambilSesi();
   if (!p) {
+    catatPeristiwaKeamanan("access.unauthenticated", { rute: pathname, ip, status: 401 });
     return galatTidakTerautentikasi("Silakan masuk terlebih dahulu.", pathname);
   }
   if (!boleh(p, "pengguna:lihat")) {
+    catatPeristiwaKeamanan("access.forbidden", { rute: pathname, ip, userId: p.id, peran: p.peran, status: 403 });
     return galatTerlarang("Peran Anda tidak memiliki izin ini.", pathname);
   }
 

@@ -1,0 +1,28 @@
+﻿# Bukti Status Grafana Alerting (Siklus Lengkap 4/4 Aturan Deteksi: Normal -> Pending -> Firing -> Normal)
+# Tanggal       : 2026-12-20T13:29:10Z (UTC)
+# Versi Rilis   : sec-0.3
+# Sumber        : Grafana 11.4.0 API (http://192.168.204.128:3001/api/prometheus/grafana/api/v1/{rules,alerts})
+# Risiko Terkait: T-01, T-02, T-03, T-04, T-05, T-06, T-08
+# Perintah      : curl -s -u admin:<secret> http://192.168.204.128:3001/api/prometheus/grafana/api/v1/{rules,alerts}
+# ==============================================================================
+
+=== 1. Snapshot 13:23:50Z UTC (DET-01, DET-02, DET-04 Firing secara simultan) ===
+DET-01: Password Guessing Login Aplikasi | state=firing | health=ok (metric=20 > 10, activeAt=2026-12-20T13:23:50Z, ip=192.168.204.1)
+DET-02: Password Guessing SSH | state=firing | health=ok (metric=14 > 10, activeAt=2026-12-20T13:23:50Z, src=192.168.204.1)
+DET-04: Akses Tidak Sah Berulang ke Rute Admin | state=firing | health=ok (metric=7 > 3, activeAt=2026-12-20T13:22:50Z, ip=192.168.204.1)
+DET-03 (pra-tuning, threshold >20): state=inactive | metric=10 (terbatas ufw limit-burst 10 -> ditala)
+
+=== 2. Snapshot 13:29:10Z UTC (Pasca-Tuning DET-03 ke SYN-only & >8; DET-03 & DET-04 Firing, DET-01 & DET-02 kembali Normal) ===
+DET-01: Password Guessing Login Aplikasi | state=inactive | health=ok
+DET-02: Password Guessing SSH | state=inactive | health=ok
+DET-03: Port Scanning Jaringan (UFW BLOCK) | state=firing | health=ok
+DET-04: Akses Tidak Sah Berulang ke Rute Admin | state=firing | health=ok
+
+--- Detail Instance Alert Aktif (13:29:10Z UTC) ---
+DET-02 | state=Normal (NoData) | activeAt=2026-12-20T13:27:50Z | ip/src=192.168.204.1 | severity=high
+DET-01 | state=Normal (NoData) | activeAt=2026-12-20T13:27:50Z | ip/src=192.168.204.1 | severity=medium
+DET-04 | state=Alerting | activeAt=2026-12-20T13:22:50Z | ip/src=192.168.204.1 | severity=high
+DET-03 | state=Alerting | activeAt=2026-12-20T13:26:50Z | ip/src=192.168.204.1 | severity=medium
+
+--- Nilai Metrik DET-03 Pasca-Tuning (SYN only, 0 noise CDN) ---
+[{"metric":{"src":"192.168.204.1"},"value":[1797773350.588,"9"]}]

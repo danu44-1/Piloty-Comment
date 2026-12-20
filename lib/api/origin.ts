@@ -1,7 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { responProblemDetails } from "@/lib/api/problem-details";
-import { catatPeristiwaKeamanan } from "@/lib/security-log";
+import { catatPeristiwaKeamanan, ekstrakIpKlien } from "@/lib/security-log";
 
 /**
  * Proteksi CSRF berbasis pemeriksaan Origin / Sec-Fetch-Site untuk Route Handler
@@ -16,10 +16,12 @@ export function tolakAsalLain(
   pathname?: string,
 ): NextResponse | null {
   const instance = pathname ?? new URL(request.url).pathname;
+  const ip = ekstrakIpKlien(request.headers);
   const secFetchSite = request.headers.get("sec-fetch-site");
   if (secFetchSite === "cross-site") {
     catatPeristiwaKeamanan("access.csrf_rejected", {
       rute: instance,
+      ip,
       alasan: "sec-fetch-site=cross-site",
       status: 403,
     });
@@ -51,6 +53,7 @@ export function tolakAsalLain(
     ) {
       catatPeristiwaKeamanan("access.csrf_rejected", {
         rute: instance,
+        ip,
         origin,
         alasan: "origin-host-mismatch",
         status: 403,
@@ -66,6 +69,7 @@ export function tolakAsalLain(
   } catch {
     catatPeristiwaKeamanan("access.csrf_rejected", {
       rute: instance,
+      ip,
       origin,
       alasan: "malformed-origin",
       status: 403,

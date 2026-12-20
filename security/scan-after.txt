@@ -1,0 +1,71 @@
+﻿# Port Scan Sesudah Hardening (Firewall ufw + Segmentasi 3 Zona Docker Compose)
+# Tanggal       : 2026-12-20T13:13:09Z (UTC)
+# Versi Rilis   : sec-0.3
+# Target VM     : 192.168.204.128 (pilotycom, Ubuntu 26.04 LTS, Host-Only VMnet1)
+# Sumber Scan   : Laptop Host (WSL2 Ubuntu -> VMnet1)
+# Risiko Terkait: T-01, T-02, T-03, T-04, T-06
+# Perintah      : nmap -sT -p- -T4 --max-retries 1 --min-rate 2500 192.168.204.128 ; nmap -sT -sV -p 22,80,443,3000,3001,5432 192.168.204.128 ; nc -zv -w 3 192.168.204.128 {3000,5432,3100}
+# ==============================================================================
+
+=== 1. Pemindaian Port Penuh (65535 TCP Ports) ===
+Starting Nmap 7.98 ( https://nmap.org ) at 2026-12-20 20:13 +0700
+Nmap scan report for 192.168.204.128
+Host is up (0.0011s latency).
+Not shown: 65531 filtered tcp ports (no-response)
+PORT     STATE SERVICE
+22/tcp   open  ssh
+80/tcp   open  http
+443/tcp  open  https
+3001/tcp open  nessus
+
+Nmap done: 1 IP address (1 host up) scanned in 53.14 seconds
+
+=== 2. Verifikasi Layanan & Status Port Kritis (22, 80, 443, 3000, 3001, 5432) ===
+Starting Nmap 7.98 ( https://nmap.org ) at 2026-12-20 20:14 +0700
+Nmap scan report for 192.168.204.128
+Host is up (0.0031s latency).
+
+PORT     STATE    SERVICE    VERSION
+22/tcp   open     ssh        OpenSSH 10.2p1 Ubuntu 2ubuntu3.8 (Ubuntu Linux; protocol 2.0)
+80/tcp   open     http       Caddy httpd
+443/tcp  open     ssl/https
+3000/tcp filtered ppp
+3001/tcp open     http       Grafana http
+5432/tcp filtered postgresql
+Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel
+
+Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
+Nmap done: 1 IP address (1 host up) scanned in 14.33 seconds
+
+=== 3. Uji Negatif ke Layanan Internal (Next.js 3000, PostgreSQL 5432, Loki 3100) ===
+$ nc -zv -w 3 192.168.204.128 3000
+nc: connect to 192.168.204.128 port 3000 (tcp) timed out: Operation now in progress
+EXIT=0
+
+$ nc -zv -w 3 192.168.204.128 5432
+nc: connect to 192.168.204.128 port 5432 (tcp) timed out: Operation now in progress
+EXIT=0
+
+$ nc -zv -w 3 192.168.204.128 3100
+nc: connect to 192.168.204.128 port 3100 (tcp) timed out: Operation now in progress
+EXIT=0
+
+=== 4. Status Firewall Host (sudo ufw status verbose) ===
+Status: active
+Logging: on (medium)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    192.168.204.0/24          
+
+
+=== 5. Status Kontainer & Publikasi Port (docker compose ps) ===
+NAME             IMAGE                    COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+piloty-alloy     grafana/alloy:v1.5.1     "/bin/alloy run /etc…"   alloy     4 minutes ago    Up 4 minutes              
+piloty-app       piloty-app               "./docker-entrypoint…"   app       4 minutes ago    Up 4 minutes              3000/tcp
+piloty-db        postgres:17-alpine       "docker-entrypoint.s…"   db        15 minutes ago   Up 15 minutes (healthy)   5432/tcp
+piloty-grafana   grafana/grafana:11.4.0   "/run.sh"                grafana   4 minutes ago    Up 4 minutes              192.168.204.128:3001->3000/tcp
+piloty-loki      grafana/loki:3.3.2       "/usr/bin/loki -conf…"   loki      4 minutes ago    Up 4 minutes              3100/tcp
+piloty-proxy     caddy:2.9-alpine         "caddy run --config …"   proxy     4 minutes ago    Up 4 minutes              0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp

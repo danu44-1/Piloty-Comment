@@ -1,10 +1,12 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { sesiWajib } from "@/lib/dal";
 import { boleh } from "@/lib/otorisasi";
 import { prisma } from "@/lib/db/prisma";
+import { catatPeristiwaKeamanan, ekstrakIpKlien } from "@/lib/security-log";
 import AdminUsersTable, {
   type BarisPenggunaAdmin,
 } from "@/components/admin/AdminUsersTable";
@@ -20,6 +22,15 @@ async function KontenAdminUsers() {
   const p = await sesiWajib();
 
   if (!boleh(p, "pengguna:lihat")) {
+    const hdrs = await headers();
+    catatPeristiwaKeamanan("access.forbidden", {
+      rute: "/admin/users",
+      ip: ekstrakIpKlien(hdrs),
+      userId: p.id,
+      peran: p.peran,
+      alasan: "akses-halaman-admin-tanpa-izin",
+      status: 403,
+    });
     return (
       <div className="mx-auto max-w-2xl p-8">
         <div className="rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
