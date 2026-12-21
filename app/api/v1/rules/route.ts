@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { ambilSesi } from "@/lib/dal";
 import { boleh } from "@/lib/otorisasi";
-import { buatRuleMilik, daftarRuleMilik } from "@/lib/layanan/rules";
+import { buatRuleMilik, cariRule, daftarRuleMilik } from "@/lib/layanan/rules";
 import { skemaPostRule, skemaRuleQuery } from "@/lib/scheme/api-rule";
 import { tolakAsalLain } from "@/lib/api/origin";
 import { catatPeristiwaKeamanan } from "@/lib/security-log";
@@ -50,10 +50,13 @@ export async function GET(request: Request) {
   }
 
   try {
-    const rules = await daftarRuleMilik(p, {
-      category: hasilValidasi.data.category,
-      enabled: hasilValidasi.data.enabled,
-    });
+    const q = hasilValidasi.data.q;
+    const rules = q
+      ? await cariRule(p, q)
+      : await daftarRuleMilik(p, {
+          category: hasilValidasi.data.category,
+          enabled: hasilValidasi.data.enabled,
+        });
 
     return NextResponse.json({ data: rules }, { status: 200 });
   } catch (error) {

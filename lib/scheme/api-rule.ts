@@ -88,4 +88,9 @@ export const skemaRuleQuery = z.object({
     })
     .transform((val) => val === "true")
     .optional(),
+  q: z
+    .string({ error: "Kata kunci pencarian harus berupa teks." })
+    .trim()
+    .max(50, { error: "Kata kunci pencarian maksimal 50 karakter." })
+    .optional(),
 });

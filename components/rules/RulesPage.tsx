@@ -104,7 +104,8 @@ export default function RulesPage({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs leading-5 text-slate-500">
+                        {/* AMAN: React meng-escape teks; baris baru diatur oleh CSS */}
+                        <p className="mt-1 whitespace-pre-line text-xs leading-5 text-slate-500">
                           {rule.description}
                         </p>
                       </div>

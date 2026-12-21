@@ -21,9 +21,12 @@ export const auth = betterAuth({
     updateAge: 60 * 60, // perbarui masa aktif setiap 1 jam aktivitas
   },
   rateLimit: {
-    enabled: true,
+    enabled: true, // aktif di development maupun produksi (OWASP A07:2025)
     window: 60,
-    max: 30,
+    max: 100,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+    },
   },
   emailAndPassword: {
     enabled: true,
