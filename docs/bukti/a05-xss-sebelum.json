@@ -1,0 +1,17 @@
+{
+  "mode": "sebelum",
+  "url": "http://localhost:3000/rules",
+  "dialogs": [
+    {
+      "type": "alert",
+      "message": "XSS localhost"
+    }
+  ],
+  "injectedImgs": [
+    "<img src=\"x\" onerror=\"alert('XSS ' + document.domain)\">"
+  ],
+  "literalTextVisible": false,
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

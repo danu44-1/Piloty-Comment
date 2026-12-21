@@ -106,6 +106,14 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     const ruleTerupdate = await ubahRuleMilik(p, id, hasilValidasi.data);
     if (!ruleTerupdate) {
+      catatPeristiwaKeamanan("access.denied", {
+        rute: `PATCH /api/v1/rules/[id]`,
+        userId: p.id,
+        peran: p.peran,
+        targetId: String(id),
+        alasan: "objek-tidak-ditemukan-atau-bukan-milik",
+        status: 404,
+      });
       return galatTidakDitemukan("Aturan moderasi", id, pathname);
     }
 
@@ -160,6 +168,14 @@ export async function DELETE(request: Request, context: RouteContext) {
   try {
     const terhapus = await hapusRuleMilik(p, id);
     if (!terhapus) {
+      catatPeristiwaKeamanan("access.denied", {
+        rute: `DELETE /api/v1/rules/[id]`,
+        userId: p.id,
+        peran: p.peran,
+        targetId: String(id),
+        alasan: "objek-tidak-ditemukan-atau-bukan-milik",
+        status: 404,
+      });
       return galatTidakDitemukan("Aturan moderasi", id, pathname);
     }
 

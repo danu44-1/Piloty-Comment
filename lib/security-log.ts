@@ -8,6 +8,7 @@ export type JenisPeristiwaKeamanan =
   | "auth.role.changed"
   | "access.unauthenticated"
   | "access.forbidden"
+  | "access.denied"
   | "access.csrf_rejected";
 
 export interface DetailPeristiwaKeamanan {

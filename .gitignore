@@ -67,3 +67,6 @@ __pycache__
 
 # vscode
 /.vscode/
+
+# security lab cookies (Modul 11)
+.lab/

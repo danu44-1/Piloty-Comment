@@ -256,6 +256,13 @@ paths:
           schema:
             type: string
             enum: ['true', 'false']
+        - name: q
+          in: query
+          required: false
+          description: Kata kunci pencarian parsial (case-insensitive) pada judul aturan aktif dalam cakupan pengguna (maksimal 50 karakter)
+          schema:
+            type: string
+            maxLength: 50
       responses:
         '200':
           description: Daftar aturan moderasi berhasil diambil

@@ -97,6 +97,27 @@ export async function daftarRuleMilik(
 }
 
 /**
+ * Mencari aturan moderasi aktif dalam cakupan pengguna dengan query builder terparameterisasi
+ * (mitigasi OWASP A05 SQL Injection dan A01 IDOR).
+ */
+export async function cariRule(
+  p: Pengguna,
+  q: string,
+): Promise<AturanModerasiPublik[]> {
+  const rows = await prisma.moderationRule.findMany({
+    where: {
+      ...cakupanRule(p),
+      enabled: true,
+      title: { contains: q, mode: "insensitive" },
+    },
+    orderBy: { id: "desc" },
+    take: 50,
+  });
+
+  return rows.map(serialisasiRule);
+}
+
+/**
  * Mengambil satu aturan dalam cakupan kepemilikan pengguna.
  * Mengembalikan null bila tidak ada atau milik pengguna lain (404 anti-IDOR).
  */
