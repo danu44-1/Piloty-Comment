@@ -85,3 +85,34 @@ model ModerationRule {
 
   @@index([pemilikId])
 }
+
+model CryptoKeyRecord {
+  id           Int       @id @default(autoincrement())
+  channelId    String
+  kid          Int
+  algorithm    String    @default("Ed25519")
+  publicKeyHex String
+  status       String    @default("active")
+  revokedSince DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([channelId, kid])
+  @@index([channelId, status])
+  @@map("crypto_key_record")
+}
+
+model SignedRuleBundle {
+  id          Int      @id @default(autoincrement())
+  channelId   String
+  kid         Int
+  prevSig     String
+  signature   String
+  payloadJson String
+  actorId     String
+  ruleCount   Int
+  receivedAt  DateTime @default(now())
+
+  @@index([channelId, id])
+  @@map("signed_rule_bundle")
+}

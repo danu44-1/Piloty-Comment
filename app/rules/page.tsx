@@ -2,9 +2,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import RulesPage from "@/components/rules/RulesPage";
+import CryptoSyncBanner from "@/components/rules/CryptoSyncBanner";
 import KartuYoutubeOembed from "@/components/KartuYoutubeOembed";
 import MemuatAturan from "@/app/rules/loading";
 import { daftarAturanModerasi, daftarRuleMilik } from "@/lib/layanan/rules";
+import { getChannelSyncSummary } from "@/lib/crypto/service";
 import { sesiWajib } from "@/lib/dal";
 
 export const metadata: Metadata = {
@@ -15,11 +17,12 @@ export const metadata: Metadata = {
 async function KontenAturanTerproteksi() {
   await connection();
   const pengguna = await sesiWajib();
-  const [rulesMilik, katalogBawaan] = await Promise.all([
+  const [rulesMilik, katalogBawaan, syncSummary] = await Promise.all([
     daftarRuleMilik(pengguna),
     pengguna.peran === "ADMIN"
       ? Promise.resolve({ rules: [], diambilPada: new Date().toISOString() })
       : daftarAturanModerasi(),
+    getChannelSyncSummary(),
   ]);
 
   return (
@@ -38,6 +41,15 @@ async function KontenAturanTerproteksi() {
           {rulesMilik.length} aturan dalam cakupan Anda
         </span>
       </div>
+
+      <CryptoSyncBanner
+        channelId={syncSummary.channelId}
+        activeKid={syncSummary.activeKid}
+        activeKeyFingerprint={syncSummary.activeKeyFingerprint}
+        archivedCount={syncSummary.archivedCount}
+        lastSyncedAt={syncSummary.lastSyncedAt}
+        isAdmin={pengguna.peran === "ADMIN"}
+      />
 
       <Suspense
         fallback={

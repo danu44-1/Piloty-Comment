@@ -453,6 +453,225 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /crypto/keys:
+    get:
+      summary: Melihat registri kunci publik berversi dan kunci publik worker (khusus ADMIN)
+      description: >-
+        Mengembalikan daftar kunci publik Ed25519 berversi (kid, status NIST SP 800-57,
+        sidik jari SHA-256, revokedSince) dan kunci publik X25519 worker. Tidak pernah
+        mengembalikan kunci privat. Memerlukan izin crypto:kunci-kelola (ADMIN).
+      operationId: getCryptoKeys
+      tags: [Cryptography]
+      parameters:
+        - name: channelId
+          in: query
+          required: false
+          description: Filter opsional berdasarkan ID kanal (3-48 karakter alfanumerik, '-', '_')
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{3,48}$'
+      responses:
+        '200':
+          description: Daftar kunci publik berversi berhasil diambil
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /crypto/keys/rotate:
+    post:
+      summary: Merotasi kunci penandatanganan Ed25519 kanal (khusus ADMIN)
+      description: >-
+        Memindahkan kunci aktif sebelumnya ke status deactivated (tetap untuk audit arsip lama),
+        memusnahkan kunci privat lama dari memori runtime, dan menerbitkan kunci publik baru
+        dengan kid+1 berstatus active. Dilindungi RBAC ADMIN dan validasi Origin anti-CSRF.
+      operationId: rotateCryptoKey
+      tags: [Cryptography]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                channelId:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{3,48}$'
+                  example: UC_piloty_main
+      responses:
+        '201':
+          description: Kunci penandatanganan baru berhasil diterbitkan
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /crypto/keys/revoke:
+    post:
+      summary: Mencabut kunci Ed25519 yang diduga bocor (khusus ADMIN)
+      description: >-
+        Mengubah status kunci kid tertentu menjadi compromised sejak waktu dugaan kebocoran
+        (revokedSince) agar ditolak untuk paket baru dan menandai arsip sejak waktu tersebut
+        sebagai MENCURIGAKAN pada audit. Dilindungi RBAC ADMIN dan validasi Origin anti-CSRF.
+      operationId: revokeCryptoKey
+      tags: [Cryptography]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kid]
+              properties:
+                channelId:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{3,48}$'
+                  example: UC_piloty_main
+                kid:
+                  type: integer
+                  minimum: 1
+                  example: 1
+                revokedSince:
+                  type: string
+                  format: date-time
+                  example: '2026-12-20T00:00:00.000Z'
+      responses:
+        '200':
+          description: Kunci berhasil dicabut (status compromised)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /crypto/bundles/export:
+    post:
+      summary: Mengekspor paket ModerationRule bertanda tangan Ed25519 & terenkripsi hibrida
+      description: >-
+        Mengambil aturan moderasi nyata dalam cakupan RBAC pengguna, menandatangani secara
+        berantai dengan Ed25519, lalu membungkusnya memakai X25519 ephemeral + HKDF-SHA256
+        + AES-256-GCM + AAD ke kunci publik penerima.
+      operationId: exportSignedRuleBundle
+      tags: [Cryptography]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                channelId:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{3,48}$'
+                  example: UC_piloty_main
+                recipientX25519PubHex:
+                  type: string
+                  pattern: '^[0-9a-fA-F]{64}$'
+      responses:
+        '201':
+          description: Paket hibrida bertanda tangan berhasil dibuat
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /crypto/bundles/verify:
+    post:
+      summary: Memverifikasi paket hibrida di sisi penerima dan mengarsipkan dengan jam server
+      description: >-
+        Membuka enkripsi hibrida X25519/HKDF/AES-256-GCM, memvalidasi struktur isi,
+        memeriksa kesinambungan rantai (anti-replay), memeriksa status kunci aktif di registri,
+        dan memverifikasi tanda tangan Ed25519 (gagal tertutup -> 422 Problem Details).
+      operationId: verifySignedRuleBundle
+      tags: [Cryptography]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedKid, packetBase64]
+              properties:
+                channelId:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{3,48}$'
+                  example: UC_piloty_main
+                expectedKid:
+                  type: integer
+                  minimum: 1
+                  example: 1
+                packetBase64:
+                  type: string
+                  minLength: 80
+                archive:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Paket terverifikasi sah (DITERIMA)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /crypto/audit:
+    get:
+      summary: Menjalankan laporan audit arsip moderasi tahan manipulasi (khusus ADMIN)
+      description: >-
+        Memeriksa seluruh arsip paket aturan moderasi terhadap registri kunci berversi
+        untuk mendeteksi SAH, RUSAK, CELAH, MENCURIGAKAN, atau TIDAK_DIKENAL.
+      operationId: getCryptoAuditReport
+      tags: [Cryptography]
+      parameters:
+        - name: channelId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{3,48}$'
+      responses:
+        '200':
+          description: Laporan audit kriptografi berhasil disusun
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     sessionCookie:
