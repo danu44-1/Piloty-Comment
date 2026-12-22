@@ -185,6 +185,94 @@ npx @redocly/cli preview-docs docs/api/openapi.yaml
 ## 7. Dokumentasi Keamanan & Kriptografi
 
 * **Dokumentasi Keamanan Lengkap `v0.3` (Matriks Akses, 8 Kategori OWASP Top 10:2025, Analisis Temuan, Hasil Pengujian, Keterbatasan & Risiko Residual):** [`docs/keamanan.md`](docs/keamanan.md)
-* **Keputusan & Parameter Kriptografi (KDF PBKDF2-HMAC-SHA256 & AEAD AES-256-GCM):** [`KEPUTUSAN.md`](KEPUTUSAN.md)
+* **Keputusan & Parameter Kriptografi (`v0.2` AEAD & `v0.3-Crypto` Kunci Publik + Manajemen Kunci):** [`KEPUTUSAN.md`](KEPUTUSAN.md)
 * **Artefak Keamanan Komputasi & Siber (Asset Inventory, DFD, STRIDE, Risk Register, Hardening, Trivy, SBOM):** [`security/`](security/)
 * **Dokumentasi Pengujian Milestone Sebelumnya (`v0.2`):** [`docs/testing/skenario-pengujian-v0.2.md`](docs/testing/skenario-pengujian-v0.2.md)
+
+---
+
+## 8. Kriptografi Kunci Publik, Manajemen Kunci, & Audit Moderasi (`v0.3-Crypto` — Tugas 3 Kriptografi)
+
+> **Klarifikasi Penandaan Git (`v0.3-Crypto`):** Pada repositori lintas mata kuliah ini, tag `v0.3` telah digunakan untuk Milestone 3 PAW dan tag `sec-0.3` untuk Tugas 3 KKS (deployment VM produksi). Seluruh implementasi **Tugas 3 Kriptografi (Bagian A + Bagian B)** ditandai sebagai **`v0.3-Crypto`** di repositori Git (khusus verifikasi kode, pengujian otomatis, dan demonstrasi lokal tanpa mengubah deployment VM produksi `sec-0.3` maupun memutus regresi PAW/KKS).
+
+### A. Alur Utama Kunci Publik (Bagian A — *Sign-then-Encrypt*)
+Untuk menjawab ancaman **`T-05` (Repudiation)** dan batas **TLS** (*TLS hanya melindungi kanal jaringan, bukan keaslian & integritas paket setelah tersimpan/diteruskan*), Piloty Comment mengintegrasikan alur utama **Ed25519 + Enkripsi Hibrida (X25519 + HKDF-SHA256 + AES-256-GCM)** langsung pada katalog `ModerationRule` nyata:
+
+```text
+[Publisher / Piloty App: POST /api/v1/crypto/bundles/export]
+   1. Ambil ModerationRule aktif sesuai cakupan RBAC (daftarRuleMilik)
+   2. Validasi allowlist & kanonisasi JSON deterministik (lib/crypto/canonical.ts)
+   3. Tanda tangan digital berantai Ed25519 (RFC 8032 / FIPS 186-5):
+      sig = Sign_Ed25519(priv_ed25519, prevSig || canonical(payload))
+   4. Enkripsi hibrida (RFC 7748 + RFC 5869 + NIST SP 800-38D / pola HPKE RFC 9180):
+      • Bangkitkan pasangan X25519 sementara (epk) per paket
+      • K_aes = HKDF-SHA256(X25519(eph_priv, worker_pub), info="piloty-v0.3-hybrid|" || epk || worker_pub)
+      • AAD   = "piloty-v0.3|<channelId>|rule-bundle|kid:<kid>"
+      • Paket = epk (32B) || nonce (12B CSPRNG) || AES-256-GCM(payload + sig, AAD) || tag (16B)
+            │
+            ▼ (Base64 Hybrid Bundle)
+[Verifier / Moderation Worker: POST /api/v1/crypto/bundles/verify]
+   1. Buka enkripsi hibrida memakai kunci privat X25519 worker & AAD yang diharapkan (gagal tertutup)
+   2. Validasi ketat skema isi terdekripsi (terbuka ≠ tepercaya)
+   3. Periksa sambungan rantai prevSig === tip (tolak replay & paket melompat)
+   4. Periksa status kunci di registri berversi (hanya status "active" diterima untuk paket baru)
+   5. Verifikasi tanda tangan Ed25519 dengan kunci publik dari registri (enkripsi ≠ autentikasi pengirim)
+   6. Simpan ke arsip PostgreSQL (signed_rule_bundle) memakai JAM SERVER (receivedAt)
+```
+
+**Penunjuk Berkas Bagian A & B:**
+* **Bagian A (Alur Utama Kunci Publik — Terintegrasi di Menu `Rules`):** [`lib/crypto/canonical.ts`](lib/crypto/canonical.ts), [`lib/crypto/signing.ts`](lib/crypto/signing.ts), [`lib/crypto/hybrid.ts`](lib/crypto/hybrid.ts), [`lib/crypto/bundle-flow.ts`](lib/crypto/bundle-flow.ts), [`app/rules/actions.ts`](app/rules/actions.ts) *(sinkronisasi otomatis di belakang layar saat `buatRule`/`ubahStatusRule`/`hapusRule`)*, [`app/rules/page.tsx`](app/rules/page.tsx) & [`components/rules/CryptoSyncBanner.tsx`](components/rules/CryptoSyncBanner.tsx), [`app/api/v1/crypto/bundles/export/route.ts`](app/api/v1/crypto/bundles/export/route.ts), [`app/api/v1/crypto/bundles/verify/route.ts`](app/api/v1/crypto/bundles/verify/route.ts), uji [`tests/crypto/alur-utama.test.ts`](tests/crypto/alur-utama.test.ts).
+* **Bagian B (Fitur Manajemen Kunci Berversi & Audit Arsip — Seksi Khusus `ADMIN` di Menu `Settings`):** [`lib/crypto/keys.ts`](lib/crypto/keys.ts), [`lib/crypto/service.ts`](lib/crypto/service.ts), [`prisma/schema.prisma`](prisma/schema.prisma) (`CryptoKeyRecord`, `SignedRuleBundle`), [`app/api/v1/crypto/keys/route.ts`](app/api/v1/crypto/keys/route.ts), [`app/api/v1/crypto/keys/rotate/route.ts`](app/api/v1/crypto/keys/rotate/route.ts), [`app/api/v1/crypto/keys/revoke/route.ts`](app/api/v1/crypto/keys/revoke/route.ts), [`app/api/v1/crypto/audit/route.ts`](app/api/v1/crypto/audit/route.ts), UI [`app/settings/page.tsx`](app/settings/page.tsx) & [`components/settings/ChannelSecuritySection.tsx`](components/settings/ChannelSecuritySection.tsx), keputusan [`KEPUTUSAN.md`](KEPUTUSAN.md), uji [`tests/crypto/fitur-audit-kunci.test.ts`](tests/crypto/fitur-audit-kunci.test.ts) & [`tests/crypto/api-crypto.test.ts`](tests/crypto/api-crypto.test.ts).
+
+### B. Tabel Peran Kunci Produk (Kriteria A2)
+
+| Kunci | Jenis & Algoritma | Pembuat & Pemegang | Tujuan | Tempat Simpan |
+| :--- | :--- | :--- | :--- | :--- |
+| **Kunci Privat Penerbit Kanal** | Privat · Ed25519 (32 B seed) | Aplikasi Publisher (`ADMIN`) | Menandatangani rantai paket `ModerationRule` (autentikasi asal & nirsangkal) | Variabel lingkungan `PILOTY_SIGNING_PRIVATE_KEY_HEX` / `/run/secrets/piloty_signing_ed25519_key` (luar repo; memori runtime saat dev; **dimusnahkan** saat rotasi/cabut) |
+| **Kunci Publik Penerbit Kanal** | Publik · Ed25519 (32 B) | Didaftarkan `ADMIN`, dipakai Verifier & Auditor | Memverifikasi tanda tangan paket baru (`active`) & arsip historis (`deactivated`/`compromised`) | Tabel PostgreSQL `crypto_key_record` (berversi `kid` + sidik jari SHA-256) |
+| **Kunci Privat Worker/Verifier** | Privat · X25519 (32 B) | Moderation Worker / Server Verifier | Membuka enkripsi hibrida paket yang ditujukan ke worker | Variabel lingkungan `PILOTY_WORKER_X25519_PRIVATE_KEY_HEX` / `/run/secrets/piloty_worker_x25519_key` (luar repo) |
+| **Kunci Publik Worker/Verifier** | Publik · X25519 (32 B) | Dibagikan ke Publisher | Membungkus paket hibrida hanya untuk worker tujuan | Konfigurasi endpoint / info publik `GET /api/v1/crypto/keys` |
+| **Kunci Sementara (*Ephemeral*)** | Privat+Publik · X25519 (32 B) | Publisher (sekali pakai per paket via CSPRNG) | Kesepakatan kunci per paket agar setiap paket memakai kunci AES baru (`epk` disertakan di header 32 B) | **Tidak disimpan** (langsung dibuang setelah `sealHybridPacket`) |
+| **Kunci Sesi Data (DEK)** | Simetris · AES-256-GCM (32 B) | Diturunkan kedua sisi via HKDF-SHA256 | Kerahasiaan + integritas isi paket dengan nonce 96-bit CSPRNG & AAD `channelId+kid` | **Tidak disimpan** (diturunkan dinamis per paket) |
+
+**Autentikasi Kunci Publik:** Pada `v0.3-Crypto`, keaslian kunci publik Ed25519 dan X25519 dipastikan melalui perbandingan **sidik jari SHA-256** (*fingerprint* 16 byte berformat `XX:XX:...`) secara *out-of-band* oleh `ADMIN` dan dicatat pada registri berversi yang dilindungi RBAC `crypto:kunci-kelola`. Peningkatan ke sertifikat X.509/CA internal dicatat sebagai pemicu tinjau ulang di [`KEPUTUSAN.md`](KEPUTUSAN.md).
+
+### C. Fitur Bagian B: Manajemen Kunci Berversi & Audit Arsip Tahan Manipulasi
+* **Pengguna:** `ADMIN` (Pemilik Kanal) dan Auditor Keamanan.
+* **Pertanyaan yang dijawab:** *Apakah seluruh arsip kebijakan moderasi benar-benar asli dari penerbit sah, lengkap tanpa penghapusan/replay, dan tetap valid diaudit setelah rotasi maupun kebocoran kunci?*
+
+| Kejadian / Ancaman | Sebelum Fitur (`v0.2` / tanpa manajemen kunci) | Sesudah Fitur (`v0.3-Crypto`) |
+| :--- | :--- | :--- |
+| **Paket sah dikirim ulang (*replay*)** | Dapat diterima berulang kali | **Ditolak** saat penerimaan: `"Kiriman ulang (replay)"` (`B-F2`) |
+| **Paket hilang, paket berikutnya tiba** | Diterima tanpa mendeteksi celah | **Ditahan** sampai paket hilang dikirim ulang (`B-F3`) |
+| **Rotasi kunci terjadwal** | Timpa kunci membuat arsip lama `RUSAK` (`B-A1`) | Kunci lama jadi `deactivated` (ditolak untuk paket baru `B-F5`, arsip lama tetap **`SAH`** `B-F6`) |
+| **Kunci bocor & penyerang memundurkan jam** | Tidak bisa memisahkan data sebelum vs sesudah bocor | Pencabutan `compromised` + `revokedSince` berbasis **jam server** menandai **`MENCURIGAKAN`** (`B-F7`) |
+| **Orang dalam mengubah isi arsip di DB** | Tidak terdeteksi bila hanya mengandalkan TLS | Audit menandai **`RUSAK`** karena tanda tangan Ed25519 gagal (`B-F8`) |
+| **Orang dalam menghapus/menukar entri arsip** | Tidak terdeteksi | Audit menandai **`CELAH`** karena rantai `prevSig` terputus (`B-F9`) |
+
+### D. Cara Menjalankan & Menguji Bagian A dan B
+1. **Migrasi basis data uji & jalankan seluruh suite pengujian (termasuk 23 uji kriptografi baru + 98 uji PAW lama):**
+   ```bash
+   npm run db:test
+   npm run test:run
+   ```
+   Untuk menjalankan khusus suite Tugas 3 Kriptografi:
+   ```bash
+   npx vitest run tests/crypto/
+   ```
+   Untuk uji regresi modul Python T1 & T2:
+   ```bash
+   py -m unittest crypto.test_core_crypto crypto.test_aead_crypto -v
+   ```
+2. **Demonstrasi interaktif di aplikasi web (Alur `Rules` → `Settings`):**
+   * Jalankan `npm run dev`, masuk sebagai `admin@piloty.test`.
+   * **Di menu `Rules` (`/rules`):** Tambah/ubah/hapus aturan moderasi → sinkronisasi kriptografi Ed25519 + X25519/HKDF/AES-256-GCM berjalan otomatis di belakang layar dan jumlah arsip terverifikasi pada strip status bertambah. Klik **"Ekspor Paket Hibrida"** untuk menyalin `packetBase64` + `kid`.
+   * **Di menu `Settings` (`/settings#keamanan-kanal`, hanya tampil untuk `ADMIN`):**
+     - Tempel `packetBase64` pada **Verifikasi Paket Kebijakan Eksternal** (uji negatif: ubah 1 karakter atau kirim ulang paket yang sama → langsung `DITOLAK (fail-closed)`).
+     - Klik **"Rotasi Kunci (kid baru)"** → `kid` lama menjadi `deactivated`, arsip lama pada **Laporan Audit** tetap **`SAH`**.
+     - Klik **"Cabut (Compromised)"** → arsip pada/setelah `revokedSince` ditandai **`MENCURIGAKAN`**.
+
+### E. Keterbatasan Jujur & Rencana Menuju `v1.0`
+1. **Pemotongan arsip paling akhir (`B-K3`, *tail truncation*):** Menghapus entri paling akhir dari arsip saja belum terlihat dari arsip tunggal; rencana `v1.0` membandingkan `tip` arsip terhadap ujung yang dicatat secara independen di log eksternal (Loki) / sisi penerbit.
+2. **Forward Secrecy sisi penerima:** Enkripsi hibrida ke kunci publik X25519 statis worker melindungi kerahasiaan tiap paket dengan `epk` segar, namun kebocoran kunci privat X25519 statis worker dapat membuka paket lama yang ditujukan ke worker tersebut.
+3. **Perlindungan integritas tabel registri:** Saat ini dilindungi RBAC `ADMIN` + isolasi jaringan DB; rencana `v1.0` menambahkan tanda tangan kunci operator luring atau PKI internal X.509 saat skala kanal > 10.

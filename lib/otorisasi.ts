@@ -29,6 +29,10 @@ export const IZIN = {
   "pengguna:lihat": ["ADMIN"],
   "pengguna:ubah-peran": ["ADMIN"],
   "pengguna:kelola": ["ADMIN"],
+  "crypto:bundle-ekspor": ["MODERATOR", "ADMIN"],
+  "crypto:bundle-verifikasi": ["MODERATOR", "ADMIN"],
+  "crypto:kunci-kelola": ["ADMIN"],
+  "crypto:audit-lihat": ["ADMIN"],
 } as const satisfies Record<string, readonly Peran[]>;
 
 export type Izin = keyof typeof IZIN;

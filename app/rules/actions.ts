@@ -11,6 +11,8 @@ import {
   hapusRuleMilik,
   ubahRuleMilik,
 } from "@/lib/layanan/rules";
+import { syncRulesMutationInBackground } from "@/lib/crypto/service";
+import { catatPeristiwaKeamanan } from "@/lib/security-log";
 
 export type StatusAksiRule = {
   sukses?: boolean;
@@ -60,7 +62,21 @@ export async function buatRule(
     throw error;
   }
 
+  // 5. Sinkronisasi kriptografi di belakang layar (Ed25519 + X25519/HKDF/AES-256-GCM -> arsip berantai)
+  const synced = await syncRulesMutationInBackground({
+    actorId: p.id,
+    mutationAction: "CREATE",
+  });
+  catatPeristiwaKeamanan("crypto.bundle.verified", {
+    rute: "action:buatRule",
+    userId: p.id,
+    peran: p.peran,
+    targetId: `${synced.bundle.channelId}:kid:${synced.bundle.kid}`,
+    status: 201,
+  });
+
   revalidatePath("/rules");
+  revalidatePath("/settings");
   revalidateTag("rules", "max");
   return { sukses: true, pesan: "Aturan tersimpan." };
 }
@@ -83,7 +99,21 @@ export async function hapusRule(
   const terhapus = await hapusRuleMilik(p, id.data); // 4. kepemilikan di kueri
   if (!terhapus) return { pesan: "Aturan tidak ditemukan." };
 
+  // 5. Sinkronisasi kriptografi di belakang layar (tetap mencatat meski 0 aturan tersisa)
+  const synced = await syncRulesMutationInBackground({
+    actorId: p.id,
+    mutationAction: "DELETE",
+  });
+  catatPeristiwaKeamanan("crypto.bundle.verified", {
+    rute: "action:hapusRule",
+    userId: p.id,
+    peran: p.peran,
+    targetId: `${synced.bundle.channelId}:kid:${synced.bundle.kid}`,
+    status: 200,
+  });
+
   revalidatePath("/rules");
+  revalidatePath("/settings");
   revalidateTag("rules", "max");
   return { sukses: true, pesan: "Aturan dihapus." };
 }
@@ -108,7 +138,21 @@ export async function ubahStatusRule(
   const diperbarui = await ubahRuleMilik(p, id.data, { enabled }); // 4. kepemilikan di kueri
   if (!diperbarui) return { pesan: "Aturan tidak ditemukan." };
 
+  // 5. Sinkronisasi kriptografi di belakang layar
+  const synced = await syncRulesMutationInBackground({
+    actorId: p.id,
+    mutationAction: "UPDATE",
+  });
+  catatPeristiwaKeamanan("crypto.bundle.verified", {
+    rute: "action:ubahStatusRule",
+    userId: p.id,
+    peran: p.peran,
+    targetId: `${synced.bundle.channelId}:kid:${synced.bundle.kid}`,
+    status: 200,
+  });
+
   revalidatePath("/rules");
+  revalidatePath("/settings");
   revalidateTag("rules", "max");
   return { sukses: true, pesan: "Status aturan diperbarui." };
 }

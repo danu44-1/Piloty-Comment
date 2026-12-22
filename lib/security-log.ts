@@ -9,7 +9,12 @@ export type JenisPeristiwaKeamanan =
   | "access.unauthenticated"
   | "access.forbidden"
   | "access.denied"
-  | "access.csrf_rejected";
+  | "access.csrf_rejected"
+  | "crypto.bundle.exported"
+  | "crypto.bundle.verified"
+  | "crypto.bundle.rejected"
+  | "crypto.key.rotated"
+  | "crypto.key.revoked";
 
 export interface DetailPeristiwaKeamanan {
   rute?: string;
@@ -30,6 +35,9 @@ const FIELD_TERLARANG = new Set([
   "cookie",
   "secret",
   "authorization",
+  "privatekey",
+  "privatekeyhex",
+  "seed",
 ]);
 
 /**
@@ -68,7 +76,11 @@ export function catatPeristiwaKeamanan(
 
   const waktuIso = new Date().toISOString();
   const level =
-    peristiwa === "auth.role.changed" || peristiwa === "auth.login.success"
+    peristiwa === "auth.role.changed" ||
+    peristiwa === "auth.login.success" ||
+    peristiwa === "crypto.bundle.exported" ||
+    peristiwa === "crypto.bundle.verified" ||
+    peristiwa === "crypto.key.rotated"
       ? "info"
       : "warn";
 

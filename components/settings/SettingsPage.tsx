@@ -12,6 +12,9 @@ import {
   hapusAkunPengguna,
   akhiriSesiTertentuAction,
 } from "@/app/settings/actions";
+import ChannelSecuritySection, {
+  type ChannelSecurityInitialData,
+} from "@/components/settings/ChannelSecuritySection";
 
 export type SesiAktifRingkas = {
   sessionId: string;
@@ -30,10 +33,12 @@ export default function SettingsPage({
   akun,
   sesiAktif,
   daftarSesi,
+  channelSecurity = null,
 }: {
   akun: AkunPublik | null;
   sesiAktif: SesiAktifRingkas;
   daftarSesi: InfoSesi[];
+  channelSecurity?: ChannelSecurityInitialData | null;
 }) {
   const [statusEmail, aksiEmail, pendingEmail] = useActionState(perbaruiEmail, awal);
   const [statusSandi, aksiSandi, pendingSandi] = useActionState(perbaruiKataSandi, awal);
@@ -393,6 +398,10 @@ export default function SettingsPage({
           </table>
         </div>
       </section>
+
+      {channelSecurity && (
+        <ChannelSecuritySection initialData={channelSecurity} />
+      )}
 
       {/* Zona Bahaya */}
       <section className="rounded-2xl border border-red-200 bg-red-50/40 p-6 shadow-sm">
