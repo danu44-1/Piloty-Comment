@@ -4,9 +4,10 @@ import {
   cakupanRule,
   type Izin,
   type Peran,
-} from "@/lib/otorisasi";
+} from "./otorisasi";
 
 describe("Matriks Otorisasi RBAC (lib/otorisasi.ts)", () => {
+  // Satu baris matriks akses = satu kasus uji (seluruh 12 izin x 2 peran = 24 kasus)
   it.each<[Peran, Izin, boolean]>([
     ["MODERATOR", "rule:lihat", true],
     ["MODERATOR", "rule:buat", true],
@@ -16,6 +17,10 @@ describe("Matriks Otorisasi RBAC (lib/otorisasi.ts)", () => {
     ["MODERATOR", "pengguna:lihat", false],
     ["MODERATOR", "pengguna:ubah-peran", false],
     ["MODERATOR", "pengguna:kelola", false],
+    ["MODERATOR", "crypto:bundle-ekspor", true],
+    ["MODERATOR", "crypto:bundle-verifikasi", true],
+    ["MODERATOR", "crypto:kunci-kelola", false],
+    ["MODERATOR", "crypto:audit-lihat", false],
     ["ADMIN", "rule:lihat", true],
     ["ADMIN", "rule:buat", true],
     ["ADMIN", "rule:ubah", true],
@@ -24,7 +29,11 @@ describe("Matriks Otorisasi RBAC (lib/otorisasi.ts)", () => {
     ["ADMIN", "pengguna:lihat", true],
     ["ADMIN", "pengguna:ubah-peran", true],
     ["ADMIN", "pengguna:kelola", true],
-  ])("peran %s untuk izin %s -> %s", (peran, izin, hasil) => {
+    ["ADMIN", "crypto:bundle-ekspor", true],
+    ["ADMIN", "crypto:bundle-verifikasi", true],
+    ["ADMIN", "crypto:kunci-kelola", true],
+    ["ADMIN", "crypto:audit-lihat", true],
+  ])("%s, izin %s: %s", (peran, izin, hasil) => {
     expect(boleh({ peran }, izin)).toBe(hasil);
   });
 

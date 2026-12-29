@@ -17,7 +17,7 @@ test.describe("Pengujian Keamanan Dasar OWASP Top 10:2025", () => {
   });
 
   test.describe("A05 & A01: XSS Escaping dan CSRF Origin pada sesi sah", () => {
-    test.use({ storageState: "playwright/.auth/mod-a.json" });
+    test.use({ storageState: "playwright/.auth/moderator1.json" });
 
     test("A05: payload XSS pada aturan moderasi tampil sebagai teks biasa dan tidak dieksekusi", async ({
       page,
@@ -76,7 +76,7 @@ test.describe("Pengujian Keamanan Dasar OWASP Top 10:2025", () => {
     test("5 percobaan login salah mengembalikan pesan netral, percobaan ke-6 diblokir rate limiter", async ({
       page,
     }) => {
-      const emailUji = `bruteforce-${Date.now()}@piloty.test`;
+      const emailUji = `bruteforce-${Date.now()}@uji.local`;
       await page.goto("/auth/login");
 
       for (let i = 1; i <= 5; i++) {

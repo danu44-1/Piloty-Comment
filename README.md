@@ -132,7 +132,7 @@ npx @redocly/cli preview-docs docs/api/openapi.yaml
 ## 6. Petunjuk Menjalankan Aplikasi & Pengujian
 
 ### Prasyarat
-* Node.js v20+ dan PostgreSQL (disarankan menyiapkan dua basis data: `piloty` untuk pengembangan dan `piloty_test` untuk pengujian otomatis).
+* Node.js v22.12+ dan PostgreSQL (menyiapkan dua basis data terpisah: `piloty` untuk pengembangan dan `piloty_uji` untuk pengujian otomatis).
 
 ### A. Menjalankan Aplikasi Lokal
 1. **Pasang dependensi:**
@@ -140,7 +140,7 @@ npx @redocly/cli preview-docs docs/api/openapi.yaml
    npm ci
    ```
 2. **Konfigurasi environment variables:**
-   Salin [`.env.example`](.env.example) menjadi `.env` (dan `.env.test` dengan `DATABASE_URL` mengarah ke basis data uji `piloty_test`). Isi `BETTER_AUTH_SECRET` dengan string acak minimal 32 karakter dan `SEED_PASSWORD` dengan kata sandi uji sintetis (jangan pernah commit `.env` atau `.env.test`).
+   Salin [`.env.example`](.env.example) menjadi `.env`, lalu salin [`.env.test.example`](.env.test.example) menjadi `.env.test` dengan `DATABASE_URL` mengarah ke basis data uji `piloty_uji` dan `SANDI_UJI` berisi kata sandi sintetis (jangan pernah commit `.env` atau `.env.test`).
 3. **Migrasi skema & seeding data sintetis:**
    ```bash
    npm run db:migrate
@@ -156,21 +156,26 @@ npx @redocly/cli preview-docs docs/api/openapi.yaml
    ```
 
 ### B. Menjalankan Pengujian Otomatis & Pemeriksaan Keamanan
-1. **Siapkan migrasi basis data uji (`.env.test`):**
+1. **Siapkan migrasi & seed sintetis basis data uji (`piloty_uji` via `.env.test`):**
    ```bash
-   npm run db:test
+   npm run db:uji
    ```
-2. **Jalankan pengujian Vitest (Unit, API, Server Action, CSRF, RBAC, IDOR):**
+2. **Jalankan pengujian Vitest (Unit, Integrasi, & Laporan Cakupan v8):**
    ```bash
-   npm run test:run
+   npm run test:unit
+   npm run test:integrasi
+   npm run test:cakupan
    ```
-   *Hasil terverifikasi:* **11 test files, 95/95 tests passed**.
-3. **Jalankan pengujian E2E & keamanan Playwright (Chromium):**
+   *Hasil terverifikasi:* **18 test files, 163/163 tests passed** (`94` unit + `69` integrasi), cakupan **80,96% lines / 70,19% branches**.
+3. **Jalankan pengujian E2E & keamanan Playwright (Chromium terhadap build produksi):**
    ```bash
-   npm run build
-   npm run test:e2e
+   npm run e2e
    ```
-   *Hasil terverifikasi:* **14/14 tests passed** (mencakup login 3 akun seed, alur inti, akses tanpa sesi, peran tidak sesuai, anti-IDOR, security headers, XSS escaping, CSRF Origin, dan rate limiter login).
+   *Hasil terverifikasi:* **17/17 tests passed** (3 setup akun `@uji.local`, alur inti, akses tanpa sesi `401` + cek DB, peran salah `403`, anti-IDOR ID `9002` → `404`, kontrol positif `ADMIN 200`, security headers, XSS escaping, CSRF Origin, dan rate limiter login).
+4. **Jalankan seluruh pemeriksaan sekaligus (mode CI):**
+   ```bash
+   CI=1 npm run uji:semua   # PowerShell: $env:CI=1; npm run uji:semua
+   ```
 4. **Pemeriksaan kualitas kode, OpenAPI, KKS, dan audit dependensi:**
    ```bash
    npx tsc --noEmit

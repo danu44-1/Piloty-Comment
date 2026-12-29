@@ -8,7 +8,7 @@ export const KATEGORI_ATURAN = [
   "custom",
 ] as const;
 
-export const skemaPostRule = z.object({
+export const skemaPostRule = z.strictObject({
   code: z
     .string({ error: "Kode aturan wajib diisi." })
     .trim()
@@ -31,10 +31,10 @@ export const skemaPostRule = z.object({
     error: `Kategori harus salah satu dari: ${KATEGORI_ATURAN.join(", ")}.`,
   }),
   enabled: z.boolean({ error: "Status enabled harus berupa boolean." }).default(true),
-}).strict();
+});
 
 export const skemaPatchRule = z
-  .object({
+  .strictObject({
     code: z
       .string({ error: "Kode aturan harus berupa teks." })
       .trim()
@@ -63,7 +63,6 @@ export const skemaPatchRule = z
       .optional(),
     enabled: z.boolean({ error: "Status enabled harus berupa boolean." }).optional(),
   })
-  .strict()
   .refine(
     (data) =>
       data.code !== undefined ||
