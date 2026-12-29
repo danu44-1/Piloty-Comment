@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.vitest/
 /playwright/.auth/
 /playwright-report/
 /test-results/
@@ -44,6 +45,7 @@ yarn-error.log*
 .env*
 .env
 !.env.example
+!.env.test.example
 
 # server files
 __server-only-probe*

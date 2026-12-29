@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Alur Inti MODERATOR (Moderation Rules)", () => {
-  test.use({ storageState: "playwright/.auth/mod-a.json" });
+  test.use({ storageState: "playwright/.auth/moderator1.json" });
 
   test("melihat aturan milik sendiri, tidak melihat milik moderator lain, serta membuat dan menghapus aturan", async ({
     page,
@@ -9,14 +9,15 @@ test.describe("Alur Inti MODERATOR (Moderation Rules)", () => {
     await page.goto("/rules");
 
     await expect(
-      page.getByText("Filter Promosi Scam (Mod A)"),
+      page.getByText("Filter Promosi Scam (Mod 1)"),
     ).toBeVisible();
     await expect(
-      page.getByText("Blokir Tautan Phishing (Mod B)"),
+      page.getByText("Blokir Tautan Phishing (Mod 2)"),
     ).not.toBeVisible();
 
     const kodeUnik = `e2e-rule-${Date.now()}`;
     await page.getByLabel("Kode Aturan (slug)").fill(kodeUnik);
+    await page.getByLabel("Kategori").selectOption("spam");
     await page.getByLabel("Judul Aturan").fill("Aturan E2E Otomatis");
     await page
       .getByLabel("Deskripsi")
@@ -38,13 +39,13 @@ test.describe("Alur Inti MODERATOR (Moderation Rules)", () => {
 test.describe("Alur Inti ADMIN (Manajemen Pengguna & Peran)", () => {
   test.use({ storageState: "playwright/.auth/admin.json" });
 
-  test("admin dapat membuka /admin/users dan melihat daftar pengguna", async ({
+  test("admin dapat membuka /admin/users dan melihat daftar pengguna sintetis", async ({
     page,
   }) => {
     await page.goto("/admin/users");
 
-    await expect(page.getByText("admin@piloty.test")).toBeVisible();
-    await expect(page.getByText("moderator-a@piloty.test")).toBeVisible();
-    await expect(page.getByText("moderator-b@piloty.test")).toBeVisible();
+    await expect(page.getByText("admin@uji.local")).toBeVisible();
+    await expect(page.getByText("moderator1@uji.local")).toBeVisible();
+    await expect(page.getByText("moderator2@uji.local")).toBeVisible();
   });
 });

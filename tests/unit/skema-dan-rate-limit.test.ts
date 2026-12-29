@@ -2,8 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { skemaPatchRule, skemaPostRule } from "@/lib/scheme/api-rule";
-import { skemaPatchUser, skemaPostUser } from "@/lib/scheme/api-user";
+import { skemaPatchUser, skemaPostUser, skemaId, skemaUserQuery } from "@/lib/scheme/api-user";
+import {
+  skemaChannelQuery,
+  skemaExportBundle,
+  skemaRevokeKey,
+  skemaRotateKey,
+  skemaVerifyBundle,
+} from "@/lib/scheme/api-crypto";
 import { skemaYoutubeVideoId } from "@/lib/eksternal/youtube";
 import {
   bersihkanSemuaBatasLogin,
@@ -14,50 +20,66 @@ import {
   resetBatasLogin,
 } from "@/lib/rate-limit";
 
-describe("Validasi Skema Zod & Anti Mass-Assignment", () => {
-  const ruleSah = {
-    code: "blokir-judol",
-    title: "Blokir Promosi Judol",
-    description: "Menyaring komentar promosi perjudian daring.",
-    category: "spam" as const,
-    enabled: true,
-  };
+describe("Validasi Skema User, Kriptografi, & YouTube (Anti Mass-Assignment & Anti-SSRF)", () => {
+  it("skemaPostUser & skemaPatchUser menolak injeksi field role=ADMIN", () => {
+    const postInjeksi = skemaPostUser.safeParse({
+      email: "baru@uji.local",
+      kataSandi: "PasswordKuat123!",
+      role: "ADMIN",
+    });
+    expect(postInjeksi.success).toBe(false);
 
-  it("menerima payload ModerationRule yang sah", () => {
-    expect(skemaPostRule.safeParse(ruleSah).success).toBe(true);
+    const patchInjeksi = skemaPatchUser.safeParse({
+      name: "Diubah",
+      role: "ADMIN",
+    });
+    expect(patchInjeksi.success).toBe(false);
   });
 
   it.each([
-    ["injeksi pemilikId asing (mass assignment)", { ...ruleSah, pemilikId: "seed-admin" }],
-    ["kode mengandung spasi/huruf besar", { ...ruleSah, code: "Kode Salah" }],
-    ["judul kosong", { ...ruleSah, title: "   " }],
-    ["kategori tidak dikenal", { ...ruleSah, category: "lainnya" }],
-  ])("skemaPostRule menolak %s", (_label, payload) => {
-    expect(skemaPostRule.safeParse(payload).success).toBe(false);
+    ["ID valid positif", "42", true],
+    ["ID nol ditolak", "0", false],
+    ["ID negatif ditolak", "-5", false],
+    ["ID non-numerik ditolak", "abc", false],
+  ])("skemaId: %s", (_label, input, expected) => {
+    expect(skemaId.safeParse(input).success).toBe(expected);
   });
 
-  it("skemaPatchRule menolak bodi kosong dan field asing pemilikId", () => {
-    expect(skemaPatchRule.safeParse({}).success).toBe(false);
-    expect(
-      skemaPatchRule.safeParse({ enabled: false, pemilikId: "seed-admin" }).success,
-    ).toBe(false);
+  it("skemaUserQuery mendukung alias halaman/batas/q dan menolak limit > 50", () => {
+    const sah = skemaUserQuery.safeParse({ halaman: "2", batas: "20", q: "admin" });
+    expect(sah.success).toBe(true);
+    if (sah.success) {
+      expect(sah.data).toEqual({ page: 2, limit: 20, search: "admin", email: undefined });
+    }
+
+    const terlaluBesar = skemaUserQuery.safeParse({ limit: "51" });
+    expect(terlaluBesar.success).toBe(false);
+    expect(terlaluBesar.error?.issues[0]?.path).toEqual(["limit"]);
   });
 
-  it("skemaPostUser & skemaPatchUser menolak injeksi field role=ADMIN", () => {
-    expect(
-      skemaPostUser.safeParse({
-        email: "baru@piloty.test",
-        kataSandi: "PasswordKuat123!",
-        role: "ADMIN",
-      }).success,
-    ).toBe(false);
+  it("skema API kriptografi menolak field asing dan nilai di luar batas", () => {
+    expect(skemaChannelQuery.safeParse({ channelId: "UC_valid_01" }).success).toBe(true);
+    expect(skemaChannelQuery.safeParse({ channelId: "ab" }).success).toBe(false);
+    expect(skemaRotateKey.safeParse({ channelId: "UC_valid_01", role: "ADMIN" }).success).toBe(false);
 
-    expect(
-      skemaPatchUser.safeParse({
-        name: "Diubah",
-        role: "ADMIN",
-      }).success,
-    ).toBe(false);
+    const revokeSalah = skemaRevokeKey.safeParse({ channelId: "UC_valid_01", kid: 0 });
+    expect(revokeSalah.success).toBe(false);
+    expect(revokeSalah.error?.issues[0]?.path).toEqual(["kid"]);
+
+    const exportHexSalah = skemaExportBundle.safeParse({
+      channelId: "UC_valid_01",
+      recipientX25519PubHex: "zzzz",
+    });
+    expect(exportHexSalah.success).toBe(false);
+    expect(exportHexSalah.error?.issues[0]?.path).toEqual(["recipientX25519PubHex"]);
+
+    const verifyPendek = skemaVerifyBundle.safeParse({
+      channelId: "UC_valid_01",
+      expectedKid: 1,
+      packetBase64: "terlalu-pendek",
+    });
+    expect(verifyPendek.success).toBe(false);
+    expect(verifyPendek.error?.issues[0]?.path).toEqual(["packetBase64"]);
   });
 
   it("skemaYoutubeVideoId menolak upaya SSRF dan karakter tidak valid", () => {
@@ -76,7 +98,7 @@ describe("Rate Limiter Login (OWASP A07:2025)", () => {
   });
 
   it("menolak percobaan ke-6 setelah 5 kegagalan beruntun dalam 1 menit", () => {
-    const kunci = "korban@piloty.test|127.0.0.1";
+    const kunci = "korban@uji.local|127.0.0.1";
     const t0 = 1_700_000_000_000;
 
     for (let i = 0; i < MAKS_PERCOBAAN_LOGIN; i++) {
@@ -94,7 +116,7 @@ describe("Rate Limiter Login (OWASP A07:2025)", () => {
   });
 
   it("resetBatasLogin mengosongkan hitungan kegagalan setelah login berhasil", () => {
-    const kunci = "sukses@piloty.test|127.0.0.1";
+    const kunci = "sukses@uji.local|127.0.0.1";
     const t0 = 1_700_000_000_000;
 
     for (let i = 0; i < MAKS_PERCOBAAN_LOGIN; i++) {

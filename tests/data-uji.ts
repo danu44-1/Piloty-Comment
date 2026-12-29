@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import type { Pengguna } from "@/lib/otorisasi";
+import { bersihkanDb } from "./fixture";
 
 export const A: Pengguna = {
   id: "uji-a",
@@ -33,16 +34,12 @@ const akun = (p: Pengguna) => ({
 });
 
 /**
- * Menyiapkan data uji sintetis pada basis data uji (piloty_test):
+ * Menyiapkan data uji sintetis pada basis data uji (piloty_uji):
  * dua MODERATOR (A, B), satu ADMIN, dan satu ModerationRule milik A.
+ * Memakai bersihkanDb() dari tests/fixture.ts agar guard '_uji' selalu aktif.
  */
 export async function buatDataUji() {
-  await prisma.moderationRule.deleteMany();
-  await prisma.session.deleteMany();
-  await prisma.account.deleteMany();
-  await prisma.user.deleteMany({
-    where: { email: { endsWith: "@contoh.test" } },
-  });
+  await bersihkanDb();
 
   await prisma.user.createMany({ data: [A, B, ADMIN].map(akun) });
 
